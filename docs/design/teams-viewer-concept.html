@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Teams アシスタント | 承認画面の操作イメージ</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#1b2339;--muted:#5c657e;--line:#e1e4ec;--accent:#5144ba;--tint:#f1f0ff;--green:#14715c}
+body{margin:0;background:#f5f6fa;color:var(--ink);font:14px/1.65 "Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;font-weight:600;padding:0;transition:background-color .12s ease}
+button:hover{color:var(--accent)}button:disabled{cursor:default;opacity:.48}button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #8279dd;outline-offset:3px}
+h1,h2,h3,p{margin:0}svg{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;vertical-align:middle}
+.wrap{width:min(1152px,93%);margin:auto}.row{display:flex;align-items:center;gap:10px}.split{justify-content:space-between}.muted,small,time{color:var(--muted);font-size:13px}.band{background:white;border-bottom:1px solid var(--line)}.bar{min-height:68px}
+.logo{display:grid;place-items:center;background:var(--accent);width:34px;height:34px;border-radius:10px;color:white}.logo svg{width:23px;height:23px}
+.brand{font-size:17px}.badge{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;color:var(--accent);background:var(--tint);padding:3px 9px;border-radius:6px;white-space:nowrap}
+.online{color:var(--green);font-size:13px;font-weight:600}.online::before{content:"";width:7px;height:7px;border-radius:8px;background:currentColor;display:inline-block;vertical-align:2px;margin-right:7px}.online.off{color:#985400}
+.intro{padding:30px 0 23px;align-items:end}h1{font-size:27px;letter-spacing:.015em;margin-bottom:3px}h2{font-size:21px}h3{font-size:14px}
+.btn{display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:9px 15px;border-radius:8px;border:1px solid #d5d9e5;background:#fff;white-space:nowrap}
+.btn:hover{background:#f4f4fc}.primary,.primary:hover{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{background:#40369c}
+.compact{padding:6px 11px;font-size:13px}.compact svg{width:15px}.link{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--accent)}.link:hover{text-decoration:underline}
+.grid{display:grid;grid-template-columns:minmax(340px, 35%) minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 3px 10px #22244b05;overflow:hidden}
+nav{border-bottom:1px solid var(--line);padding:0 20px;gap:20px!important}nav button{padding:17px 0 15px;border-bottom:3px solid transparent;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}nav button.active{border-color:var(--accent);color:var(--accent)}nav b{background:#eceef4;border-radius:9px;min-width:21px;font-size:12px}nav .active b{background:var(--tint)}
+.item{width:100%;padding:21px 20px;display:block;text-align:left;border-left:3px solid transparent;font-weight:400}.item+.item{border-top:1px solid var(--line)}.item:hover{background:#f8f9fd}.item.selected{background:#f5f4ff;border-left-color:var(--accent)}
+.item strong{font-size:16px;display:block;margin:8px 0 3px}.item time{font-size:12px}
+.minutes{color:#136957;background:#e5f6ee}.react{color:#835510;background:#fff0d7}.badge svg{width:15px;height:15px}.foot{padding:15px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.detail{padding:25px 28px}.detail h2{margin:13px 0 1px}.detail .context{font-size:13px;color:var(--muted);margin:0 0 21px}
+.source{padding:17px 19px;background:#f6f7fa;border-radius:10px}.avatar{font-size:13px;border-radius:50%;background:#dee6fc;color:#314989;display:grid;place-items:center;width:31px;height:31px;font-weight:bold}
+.source p{margin:10px 0 4px}.source time{font-size:12px}.source details{margin-top:11px}.source summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:13px}
+.quote{font-size:13px;padding-top:8px;line-height:1.9}.quote b{color:var(--accent);font-weight:500;margin-right:10px;font-variant-numeric:tabular-nums}
+.edit{margin:23px 0 10px}textarea{display:block;width:100%;font-size:15px;line-height:1.8;padding:13px 15px;border-radius:8px;border:1px solid #cdd2e2;resize:vertical;min-height:87px;background:#fff}
+.note{color:var(--muted);font-size:13px;margin-top:12px;align-items:start;gap:7px}.note svg{color:var(--accent);margin-top:2px;width:16px;height:16px}
+.actions{border-top:1px solid var(--line);margin-top:23px;padding-top:20px;flex-wrap:wrap}.actions small{font-size:12px}.choice{font-size:24px;padding:7px 16px;border-radius:12px;border:1px solid var(--line)}.picked{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--tint)}
+.notice{background:#fff5dd;color:#724708;padding:12px;border-radius:9px;margin-top:17px}.empty{padding:45px 17px;text-align:center;color:var(--muted)}
+footer{padding:20px 0 28px;color:var(--muted);font-size:12px}#feedback{background:#e6f6ef;color:#075f48;border-radius:9px;padding:11px 17px;margin-bottom:15px}#feedback:empty{display:none}
+@media(max-width:900px){.grid{grid-template-columns:310px minmax(0,1fr);gap:12px}nav{gap:14px!important;padding:0 15px}.detail{padding:20px}.actions{gap:14px}.intro{align-items:start}}
+@media(max-width:735px){.grid{display:block}.panel+.panel{margin-top:15px}.bar,.intro{flex-wrap:wrap;padding:14px 0;gap:10px}.intro{padding-top:22px}h1{font-size:24px}.item{padding:12px 16px}.item strong{font-size:15px;margin:4px 0 2px}.detail{padding:17px}.actions .row{flex-wrap:wrap}.bar .row{gap:7px}.brand{font-size:16px}.foot{padding:9px 15px}.source{padding:14px}footer{flex-wrap:wrap}nav{justify-content:space-between;gap:7px!important}nav button{font-size:13px}}
+</style>
+<header class="band"><div class="wrap row split bar"><div class="row"><span class="logo"><svg viewBox="0 0 24 24"><path d="M21 13a4 4 0 0 1-4 4h-6l-6 4v-4a3 3 0 0 1-2-3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="m8 10 3 3 5-6"/></svg></span><strong class="brand">Teams アシスタント</strong><span class="badge">画面案</span></div><div class="row"><span id="status" class="online">定期確認中</span><button id="pause" class="btn compact">一時停止</button></div></div></header>
+<main class="wrap">
+<div class="intro row split"><div><h1>確認センター</h1><p class="muted">原文と宛先を確認して、AI が用意した候補を承認します。</p></div><span class="muted" id="schedule">前回の確認 10:30　次回 10:40</span></div>
+<div id="feedback" role="status"></div>
+<div class="grid"><aside class="panel"><nav class="row" id="tabs" aria-label="処理状況"></nav><div id="queue"></div><div class="foot">管理対象　チャット 2 件・チャネル 3 件・定例会 1 件</div></aside>
+<section class="panel detail" id="detail" aria-label="詳細"></section></div>
+<footer class="row split"><span>架空のデータを使った画面案です。Teams や AI への接続、送信、保存は行いません。</span><button id="reset" class="link">最初の状態に戻す</button></footer>
+</main>
+
+<script>
+const icons={reply:'M9 5 3 11l6 6v-4c6 0 9 1 12 6-1-8-4-11-12-11Z',minutes:'M6 3h9l4 4v14H5V3h1 M14 3v5h5 M9 12h6 M9 16h6',react:'M8 10v10H3V10h5l4-7q3 0 2 6h5q3 0 2 4l-2 7H8',info:'M12 3a9 9 0 1 0 .01 0 M12 11v5 M12 8h.01',ok:'M4 13l5 5L20 6'};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
+const $=id=>document.getElementById(id);
+const samples=[
+ {kind:'reply',type:'返信案',title:'検証結果の共有',where:'開発チーム ／ リリース準備',target:'佐藤さんの投稿に返信',time:'10:21',name:'佐藤 美咲',source:'鈴木さん、金曜までに検証結果を共有できますか？',more:'<b>10:06　田中</b>一部のテスト環境で再確認が必要です。',draft:'ご依頼ありがとうございます。検証の進み具合を確認して、共有できる日時をご連絡します。',reason:'検証完了の見通しが確認できないため、金曜までの共有は確約していません。',action:'返信'},
+ {kind:'minutes',type:'議事録',title:'開発定例の議事録',where:'開発定例 ／ 会議チャット',target:'この開催回の会議チャットに共有',time:'10:02',name:'開発定例',source:'文字起こしから決定事項 1 件、アクション 1 件、未決事項 1 件を抽出しました。',more:'<b>00:12:08　佐藤</b>リリース判定は金曜にしましょう。<br><b>00:14:22　鈴木</b>移行計画は私が木曜までに共有します。<br><b>00:21:05　田中</b>障害時の連絡担当はまだ決まっていません。',draft:'本日の開発定例の議事録です。\n決定　リリース判定は金曜に行います。\n担当　鈴木が木曜までに移行計画を共有します。\n未決　障害時の連絡担当は未定です。',reason:'会議後の文字起こしを使用しました。共有前に決定事項と担当者を確認してください。',action:'共有'},
+ {kind:'react',type:'リアクション',title:'資料更新のお知らせ',where:'田中 健 ／ 個人チャット',target:'田中さんのメッセージに反応',time:'09:48',name:'田中 健',source:'手順書の最新版を共有フォルダに置きました。返信は不要です。',more:'<b>09:20　鈴木</b>手順書を更新したら教えてください。',draft:'👍',reason:'返信不要と書かれているため、確認したことをリアクションで伝える案です。',action:'反応'},
+ {kind:'reply',type:'送信結果が不明',title:'日程変更の連絡',where:'運営チーム ／ スケジュール',target:'吉田さんの投稿に返信',time:'09:15',name:'吉田 杏',source:'次回は水曜の午後でいかがでしょうか？',more:'<b>09:16　システム</b>返信の操作直後に通信が切れました。',draft:'水曜の午後でお願いします。',reason:'二重送信を防ぐため、自動再送を停止しています。',state:1}
+];
+let items,tab,current,paused;
+function start(){
+ items=samples.map((t,id)=>({id,state:0,...t}));tab=0;paused=false;current=0;$('feedback').textContent='';render();
+}
+function choose(i){
+ tab=i;current=items.find(t=>t.state===tab)?.id;$('feedback').textContent='';render();
+}
+function badge(t){return '<span class="badge '+t.kind+'">'+icon(t.kind)+(t.result||t.type)+'</span>'}
+function render(){
+ $('status').textContent=paused?'一時停止中':'定期確認中';$('status').classList.toggle('off',paused);
+ $('pause').textContent=paused?'再開':'一時停止';$('schedule').textContent=paused?'定期確認と承認後の操作を停止中':'前回の確認 10:30　次回 10:40';
+ $('tabs').replaceChildren();['承認待ち','要確認','履歴'].forEach((label,i)=>{
+ let b=document.createElement('button');b.className=i===tab?'active':'';b.setAttribute('aria-pressed',i===tab);b.innerHTML=label+'<b>'+items.filter(t=>t.state===i).length+'</b>';b.onclick=()=>choose(i);$('tabs').append(b)
+ });
+ $('queue').replaceChildren();items.filter(t=>t.state===tab).forEach(t=>{
+ let b=document.createElement('button');b.className='item'+(t.id===current?' selected':'');b.setAttribute('aria-pressed',t.id===current);
+ b.innerHTML='<span class="row split">'+badge(t)+'<time>'+t.time+'</time></span><strong>'+t.title+'</strong><span class="muted">'+t.where+'</span>';
+ b.onclick=()=>{current=t.id;$('feedback').textContent='';render();if(innerWidth<=735)$('detail').scrollIntoView({block:'start'})};$('queue').append(b)
+ });
+ if(current===undefined){
+ $('queue').innerHTML='<p class="empty">この一覧に項目はありません。</p>';
+ $('detail').innerHTML='<p class="empty">'+(tab===0?'承認待ちの項目はありません。判断の結果は「履歴」で確認できます。':'一覧から項目を選ぶと、ここに詳細が表示されます。')+'</p>';return;
+ }
+ show(items[current])
+}
+function finish(t,result){
+ t.result=result;t.state=2;choose(tab);$('feedback').textContent='操作例　「'+t.title+'」を「'+result+'」にしました。実際の送信はありません。';
+}
+
+function show(t){
+ const meeting=t.kind==='minutes',emote=t.kind==='react',canEdit=tab===0;
+ $('detail').innerHTML='<div class="row split">'+badge(t)+'<small>操作アカウント　鈴木 遥</small></div><h2>'+t.title+'</h2><p class="context">'+t.where+'　／　'+t.target+'</p>'+
+ '<div class="source"><div class="row"><span class="avatar">'+(meeting?icon('minutes'):t.name[0])+'</span><strong>'+t.name+'</strong><time>'+(meeting?'本日 09:30 – 10:00':t.time)+'</time></div><p>'+t.source+'</p><details '+(meeting||tab===1?'open':'')+'><summary>'+(meeting?'文字起こしの根拠を表示':tab===1?'処理記録':'前のやりとりを表示')+'</summary><div class="quote">'+t.more+'</div></details></div>'+
+ '<div class="row split edit"><h3 id="label">'+(emote?'リアクション候補':meeting?'共有する議事録':t.id===3?'送信を試みた内容':'返信内容')+'</h3><small>'+(canEdit?(emote?'絵文字を選択':'編集できます'):'')+'</small></div><div id="content" class="row"></div>'+
+ '<p class="row note">'+icon('info')+t.reason+'</p><div id="actions"></div>';
+ if(emote){
+  (canEdit?['👍','❤️','👏','🎉']:[t.draft]).forEach(v=>{
+   let b=document.createElement('button');b.textContent=v;b.className='choice'+(t.draft===v?' picked':'');b.setAttribute('aria-pressed',v===t.draft);b.disabled=!canEdit;
+   b.onclick=()=>{t.draft=v;show(t)};$('content').append(b)
+  })
+ }else{
+  let a=document.createElement('textarea');a.value=t.draft;a.rows=meeting?5:2;a.setAttribute('aria-labelledby','label');a.readOnly=!canEdit;
+  a.oninput=()=>{t.draft=a.value;$('approve').disabled=paused||!a.value.trim()};$('content').append(a)
+ }
+ if(canEdit){
+  $('actions').className='actions row split';$('actions').innerHTML='<small>'+(paused?'再開後に承認できます':'承認するまで相手には届きません')+'</small><div class="row"><button class="btn" id="skip">見送る</button><button class="btn primary" id="approve">'+icon('ok')+'承認して'+t.action+'</button></div>';
+  $('skip').onclick=()=>finish(t,'見送り');$('approve').disabled=paused||!t.draft.trim();$('approve').onclick=()=>finish(t,'承認済み')
+ }else if(tab===1){
+  $('actions').innerHTML='<p class="notice">実際の運用では、Teams で自分の返信の有無を確認します。この画面案では再送できません。</p>'
+ }
+}
+$('pause').onclick=()=>{paused=!paused;$('feedback').textContent='';render()};
+$('reset').onclick=start;start();
+</script>
+</html>
