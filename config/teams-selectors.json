@@ -1,0 +1,22 @@
+{
+  "account": "[data-tid=\"me-control-avatar-trigger\"], [data-tid=\"me-control\"] button[aria-label], #me-control-avatar-trigger, [data-tid=\"profile-picture-trigger\"], [data-tid=\"me-control\"] [data-tid=\"me-control-avatar\"]",
+  "tenant": "[data-tid=\"current-tenant-name\"], [data-tid=\"tenant-name\"], [data-tid=\"tenant-switcher-current-tenant\"]",
+  "title": "[data-tid=\"chat-header-title\"], [data-tid=\"chat-title\"], [data-tid=\"chat-pane-title\"], [data-tid=\"channel-header-title\"], [data-tid=\"chat-header\"] [role=\"heading\"], [data-tid=\"channel-title\"], [data-tid=\"chat-header\"] h2, [data-tid=\"chat-header\"] h1, [data-tid=\"chat-header\"] [data-tid=\"chat-title-text\"]",
+  "side": "[data-tid=\"chat-list-item\"], [data-tid=\"chat-pane-list-item\"], [data-tid=\"channel-list-item\"], [role=\"treeitem\"][data-item-id], [role=\"treeitem\"][data-tid=\"channel-item\"], [role=\"treeitem\"][data-tid=\"chat-item\"], [role=\"treeitem\"][data-item-key], [role=\"treeitem\"][id*=\"@thread\"]",
+  "sideTitle": "[data-tid=\"chat-list-item-title\"], [data-tid=\"chat-list-item-name\"], [data-tid=\"channel-name\"], [data-tid=\"title\"], [data-tid=\"chat-title\"], [data-tid=\"item-name\"]",
+  "pane": "[data-tid=\"message-pane-list-runway\"], [data-tid=\"message-pane-list\"], [data-tid=\"chat-pane-list\"], [data-tid=\"channel-pane-list\"], [data-tid=\"channel-posts\"], [role=\"log\"], [data-tid=\"chat-pane\"], [data-tid=\"message-pane\"]",
+  "channel": "[data-tid=\"channel-header-title\"], [data-tid=\"channel-title\"], [data-tid=\"channel-pane-list\"], [data-tid=\"channel-posts\"]",
+  "body": "[data-tid=\"messageBodyContent\"], [data-tid=\"message-body-content\"], [data-tid=\"message-body\"], [id^=\"message-body-\"], [data-tid=\"messageContent\"], [data-tid=\"chat-message-content\"]",
+  "row": "[data-tid=\"chat-pane-message\"], [data-tid=\"channel-message\"], [data-tid=\"channel-post\"], [data-tid=\"message-wrapper\"], [data-tid=\"chat-message\"], [data-message-id], .fui-ChatMessage, [role=\"listitem\"]",
+  "author": "[data-tid=\"message-author-name\"], [data-tid=\"message-author\"], [data-tid=\"message-sender-name\"], [id^=\"author-\"], [data-tid=\"author\"], .fui-ChatMessage__author",
+  "time": "time[datetime], [data-tid=\"message-timestamp\"], [data-tid=\"timestamp\"], time",
+  "own": "[data-is-own-message=\"true\"], [data-is-self=\"true\"], [data-tid=\"message-is-mine\"], [data-tid=\"self-message\"]",
+  "editor": "[data-tid=\"ckeditor\"] [contenteditable=\"true\"], [data-tid=\"ckeditor\"][contenteditable=\"true\"], [data-tid=\"message-editor\"][contenteditable=\"true\"], .ck-editor__editable[contenteditable=\"true\"], [contenteditable=\"true\"][role=\"textbox\"]",
+  "send": "[data-tid=\"newMessageCommands-send\"], [data-tid=\"send-message\"], [data-tid=\"sendMessageButton\"], button[aria-label=\"送信\"], button[aria-label=\"送信 (Enter)\"], button[aria-label=\"Send\"], button[aria-label=\"Send (Enter)\"]",
+  "thread": "[data-tid=\"channel-post\"], [data-thread-id][data-tid=\"post\"], [data-tid=\"reply-chain\"]",
+  "buttons": "[role=\"button\"], [role=\"menuitem\"], button, [role=\"tab\"], [role=\"option\"]",
+  "like": "button[data-tid=\"reaction-like\"],button[aria-label=\"Like\"],button[aria-label=\"いいね\"],button[aria-label=\"いいね!\"],button[aria-label=\"いいね！\"]",
+  "recap": "[data-tid=\"meeting-recap\"], [data-tid=\"meeting-recap-container\"], [data-tid=\"meeting-recap-tab-content\"], [role=\"tabpanel\"][aria-label*=\"まとめ\"], [role=\"tabpanel\"][aria-label*=\"Recap\"]",
+  "occurrence": "[data-meeting-id], [data-tid=\"meeting-start-time\"], [data-tid=\"recap-date\"], [data-tid=\"meeting-date\"], time[datetime]",
+  "transcriptDownload": "[data-tid=\"transcript-download\"], [data-tid=\"download-transcript\"], [aria-label=\"トランスクリプトをダウンロード\"], [aria-label=\"Download transcript\"]"
+}

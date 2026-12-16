@@ -1,0 +1,851 @@
+{
+  "config": {
+    "user": "鈴木 遥",
+    "organization": "サンプル株式会社",
+    "aliases": [
+      "鈴木"
+    ],
+    "automatic": true,
+    "allow_posting": true,
+    "save_transcript": true
+  },
+  "sources": [
+    {
+      "id": "c0",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-c0",
+        "title": "リリース準備",
+        "channel": true
+      },
+      "meeting": false,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "佐藤 美咲",
+          "mine": false,
+          "id": "c0-0",
+          "time": "2026-12-16T09:13:00+09:00",
+          "text": "鈴木さん、移行計画の更新と共有をお願いできますか？",
+          "stable": true
+        },
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "c0-1",
+          "time": "2026-12-16T09:19:00+09:00",
+          "text": "引き取ります。共有のタイミングは定例で決めましょう。",
+          "stable": true
+        },
+        {
+          "author": "佐藤 美咲",
+          "mine": false,
+          "id": "c0-2",
+          "time": "2026-12-16T15:10:00+09:00",
+          "text": "明日の共有を17時から15時に早められますか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-c1",
+        "title": "田中 健",
+        "channel": false
+      },
+      "meeting": false,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "田中 健",
+          "mine": false,
+          "id": "c1-0",
+          "time": "2026-12-16T09:13:00+09:00",
+          "text": "検証環境のメンテナンスは順調でしょうか？",
+          "stable": true
+        },
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "c1-1",
+          "time": "2026-12-16T09:19:00+09:00",
+          "text": "今、最終確認を進めています。",
+          "stable": true
+        },
+        {
+          "author": "田中 健",
+          "mine": false,
+          "id": "c1-2",
+          "time": "2026-12-16T14:32:00+09:00",
+          "text": "本日中に検証環境を使っても大丈夫でしょうか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-c2",
+        "title": "新サービス企画",
+        "channel": true
+      },
+      "meeting": false,
+      "group": "企画チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "高橋 葵",
+          "mine": false,
+          "id": "c2-0",
+          "time": "2026-12-16T09:13:00+09:00",
+          "text": "鈴木さん、次の調査についてご相談です。",
+          "stable": true
+        },
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "c2-1",
+          "time": "2026-12-16T09:19:00+09:00",
+          "text": "はい、どの点でしょうか？",
+          "stable": true
+        },
+        {
+          "author": "高橋 葵",
+          "mine": false,
+          "id": "c2-2",
+          "time": "2026-12-16T13:45:00+09:00",
+          "text": "今回の調査に既存ユーザーも含めますか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-c3",
+        "title": "開発全般",
+        "channel": true
+      },
+      "meeting": false,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "中村 翔太",
+          "mine": false,
+          "id": "c3-0",
+          "time": "2026-12-16T09:13:00+09:00",
+          "text": "設計書を新しい版に更新しました。",
+          "stable": true
+        },
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "c3-1",
+          "time": "2026-12-16T09:19:00+09:00",
+          "text": "更新ありがとうございます。",
+          "stable": true
+        },
+        {
+          "author": "中村 翔太",
+          "mine": false,
+          "id": "c3-2",
+          "time": "2026-12-16T11:20:00+09:00",
+          "text": "認証まわりの変更点をレビューいただけますか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-c4",
+        "title": "顧客提案",
+        "channel": true
+      },
+      "meeting": false,
+      "group": "営業チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "伊藤 絵里",
+          "mine": false,
+          "id": "c4-0",
+          "time": "2026-12-16T09:13:00+09:00",
+          "text": "来週のご提案に向けて打ち合わせをしたいです。",
+          "stable": true
+        },
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "c4-1",
+          "time": "2026-12-16T09:19:00+09:00",
+          "text": "承知しました。候補日をお願いします。",
+          "stable": true
+        },
+        {
+          "author": "伊藤 絵里",
+          "mine": false,
+          "id": "c4-2",
+          "time": "2026-12-16T10:05:00+09:00",
+          "text": "来週の火曜か木曜、どちらがよさそうですか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "w0",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-w0",
+        "title": "リリース準備・小林 大輔",
+        "channel": false
+      },
+      "meeting": false,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "w0-0",
+          "time": "2026-12-14T10:20:00+09:00",
+          "text": "検証結果の一覧について、抜け漏れがないか確認をお願いできますか？",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "w1",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-w1",
+        "title": "新サービス企画・山本 直子",
+        "channel": false
+      },
+      "meeting": false,
+      "group": "企画チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "w1-0",
+          "time": "2026-12-15T10:20:00+09:00",
+          "text": "設問案をお送りしました。修正が必要な点を教えてください。",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "w2",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-w2",
+        "title": "田中 健",
+        "channel": false
+      },
+      "meeting": false,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "鈴木 遥",
+          "mine": true,
+          "id": "w2-0",
+          "time": "2026-12-16T11:12:00+09:00",
+          "text": "新しい運用手順で問題ないか確認をお願いします。",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "m0",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-m0",
+        "title": "開発定例",
+        "channel": false
+      },
+      "meeting": true,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "佐藤 美咲",
+          "mine": false,
+          "id": "m0-0",
+          "time": "2026-12-16T09:30:00+09:00",
+          "text": "本日はありがとうございました。",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "m1",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-m1",
+        "title": "企画チーム週次",
+        "channel": false
+      },
+      "meeting": true,
+      "group": "企画チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "高橋 葵",
+          "mine": false,
+          "id": "m1-0",
+          "time": "2026-12-15T16:00:00+09:00",
+          "text": "本日はありがとうございました。",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-m2",
+        "title": "顧客提案の事前確認",
+        "channel": false
+      },
+      "meeting": true,
+      "group": "営業チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "伊藤 絵里",
+          "mine": false,
+          "id": "m2-0",
+          "time": "2026-12-15T11:00:00+09:00",
+          "text": "本日はありがとうございました。",
+          "stable": true
+        }
+      ]
+    },
+    {
+      "id": "m3",
+      "identity": {
+        "account": "鈴木 遥",
+        "tenant": "サンプル株式会社",
+        "key": "sample-m3",
+        "title": "リリース判定会",
+        "channel": false
+      },
+      "meeting": true,
+      "group": "開発チーム",
+      "enabled": true,
+      "latest": "demo",
+      "coverage": "ok",
+      "messages": [
+        {
+          "author": "小林 大輔",
+          "mine": false,
+          "id": "m3-0",
+          "time": "2026-12-14T13:00:00+09:00",
+          "text": "本日はありがとうございました。",
+          "stable": true
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "r0",
+      "source": "c0",
+      "message": "c0-2",
+      "author": "佐藤 美咲",
+      "kind": "reply",
+      "title": "移行計画の共有時間について",
+      "summary": "佐藤さんから、明日の移行計画の共有を17時から15時に早められるか相談が来ています。登録済みの期限は17時のままです。",
+      "draft": "ありがとうございます。明日の15時に前倒しできるか確認して、本日中にお返事します。",
+      "tag": "期限の相談",
+      "urgent": true,
+      "status": "open",
+      "via": "sample",
+      "suggestions": [
+        {
+          "evidence": "c0-2",
+          "title": "移行計画を更新して共有する",
+          "due": "",
+          "owner": "鈴木 遥"
+        }
+      ]
+    },
+    {
+      "id": "r1",
+      "source": "c1",
+      "message": "c1-2",
+      "author": "田中 健",
+      "kind": "reply",
+      "title": "検証環境の利用可否",
+      "summary": "検証環境を今日中に利用したいとのことです。最終確認の状況と、利用開始の目安を伝えましょう。",
+      "draft": "利用できる時間を確認して、改めてご連絡します。",
+      "tag": "確認依頼",
+      "urgent": true,
+      "status": "open",
+      "via": "sample",
+      "suggestions": [
+        {
+          "evidence": "c1-2",
+          "title": "検証環境の使用可否を連絡する",
+          "due": "2026-12-16",
+          "owner": "鈴木 遥"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "source": "c2",
+      "message": "c2-2",
+      "author": "高橋 葵",
+      "kind": "reply",
+      "title": "ユーザー調査の対象範囲",
+      "summary": "新しい調査の対象に既存ユーザーも含めるか、確認を求められています。",
+      "draft": "調査の目的に照らして、既存ユーザーを含めるか確認します。",
+      "tag": "質問",
+      "urgent": false,
+      "status": "open",
+      "via": "sample",
+      "suggestions": [
+        {
+          "evidence": "c2-2",
+          "title": "調査対象の範囲を確認する",
+          "due": "",
+          "owner": "鈴木 遥"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "source": "c3",
+      "message": "c3-2",
+      "author": "中村 翔太",
+      "kind": "reply",
+      "title": "設計書のレビュー依頼",
+      "summary": "設計書の最新版で認証まわりの変更点のレビューを依頼されています。",
+      "draft": "確認しました。レビューの時間を確保できるか、予定を確認します。",
+      "tag": "レビュー",
+      "urgent": false,
+      "status": "open",
+      "via": "sample",
+      "suggestions": [
+        {
+          "evidence": "c3-2",
+          "title": "認証設計の変更点をレビューする",
+          "due": "",
+          "owner": "鈴木 遥"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "source": "c4",
+      "message": "c4-2",
+      "author": "伊藤 絵里",
+      "kind": "reply",
+      "title": "来週の打ち合わせ候補日",
+      "summary": "来週の火曜と木曜のうち、打ち合わせ可能な日を聞かれています。",
+      "draft": "候補日ありがとうございます。予定を確認してご連絡します。",
+      "tag": "日程調整",
+      "urgent": false,
+      "status": "open",
+      "via": "sample",
+      "suggestions": [
+        {
+          "evidence": "c4-2",
+          "title": "打ち合わせの候補日を連絡する",
+          "due": "",
+          "owner": "鈴木 遥"
+        }
+      ]
+    },
+    {
+      "id": "v0",
+      "source": "w0",
+      "message": "w0-0",
+      "author": "小林 大輔",
+      "kind": "waiting",
+      "title": "テスト結果の最終確認",
+      "summary": "検証結果の一覧について、抜け漏れがないか確認をお願いできますか？",
+      "draft": "テスト結果の最終確認について、その後の状況を教えていただけますか？",
+      "tag": "回答待ち",
+      "follow_up": "2026-12-16T17:00",
+      "status": "open",
+      "via": "sample"
+    },
+    {
+      "id": "v1",
+      "source": "w1",
+      "message": "w1-0",
+      "author": "山本 直子",
+      "kind": "waiting",
+      "title": "アンケート設問の確認",
+      "summary": "設問案をお送りしました。修正が必要な点を教えてください。",
+      "draft": "昨日お送りした設問案について、ご意見をいただけますか？",
+      "tag": "回答待ち",
+      "follow_up": "2026-12-17T12:00",
+      "status": "open",
+      "via": "sample"
+    },
+    {
+      "id": "v2",
+      "source": "w2",
+      "message": "w2-0",
+      "author": "田中 健",
+      "kind": "waiting",
+      "title": "運用手順の確認",
+      "summary": "新しい運用手順で問題ないか確認をお願いします。",
+      "draft": "運用手順の確認状況をお知らせいただけますか？",
+      "tag": "回答待ち",
+      "follow_up": "2026-12-18T10:00",
+      "status": "open",
+      "via": "sample"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t0",
+      "title": "移行計画を更新して共有する",
+      "due": "2026-12-17T17:00",
+      "group": "開発チーム",
+      "requester": "佐藤 美咲",
+      "origins": [
+        "r0",
+        "n0"
+      ],
+      "steps": [
+        {
+          "title": "現行の移行手順を確認する",
+          "done": true
+        },
+        {
+          "title": "移行計画に最新の手順を反映する",
+          "done": false
+        },
+        {
+          "title": "リリース準備チャネルで共有する",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "t1",
+      "title": "週次レポートの数値を確認する",
+      "due": "2026-12-16T16:30",
+      "group": "企画チーム",
+      "requester": "高橋 葵",
+      "origins": [
+        "n1"
+      ],
+      "steps": [
+        {
+          "title": "先週の集計と照合する",
+          "done": false
+        },
+        {
+          "title": "企画チームに結果を共有する",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "t2",
+      "title": "テスト項目を追記する",
+      "due": "2026-12-16T18:00",
+      "group": "開発チーム",
+      "requester": "田中 健",
+      "origins": [],
+      "steps": [
+        {
+          "title": "追加の検証ケースを整理する",
+          "done": false
+        },
+        {
+          "title": "テスト一覧を更新する",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "t3",
+      "title": "新機能の説明資料を作成する",
+      "due": "2026-12-18T14:00",
+      "group": "営業チーム",
+      "requester": "伊藤 絵里",
+      "origins": [
+        "n2"
+      ],
+      "steps": [
+        {
+          "title": "対象機能を決める",
+          "done": false
+        },
+        {
+          "title": "スライドにまとめる",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "t4",
+      "title": "ヒアリング内容を整理する",
+      "due": "2026-12-21T10:00",
+      "group": "企画チーム",
+      "requester": "山本 直子",
+      "origins": [],
+      "steps": [
+        {
+          "title": "ヒアリング記録から課題を洗い出す",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "t5",
+      "title": "手順書のリンクを更新する",
+      "due": "",
+      "group": "開発チーム",
+      "requester": "中村 翔太",
+      "origins": [],
+      "steps": [
+        {
+          "title": "リンク切れを確認する",
+          "done": false
+        }
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "n0",
+      "title": "開発定例",
+      "source": "m0",
+      "started": "2026-12-16T09:30",
+      "summary": "金曜にリリースの可否を判断します。鈴木さんは判断材料となる移行計画を木曜の17時までに共有します。",
+      "decisions": [
+        {
+          "text": "リリース可否の判定日は12月18日（金）。実施の承認はまだ出ていません。",
+          "evidence": "00:12:08　佐藤 美咲"
+        }
+      ],
+      "actions": [
+        {
+          "title": "移行計画を更新して共有する",
+          "owner": "鈴木 遥",
+          "due": "2026-12-17T17:00",
+          "evidence": "00:14:22　鈴木 遥"
+        }
+      ],
+      "open": [
+        {
+          "text": "障害発生時の連絡担当は次回確認します。担当者と期限は未定です。",
+          "evidence": "00:21:05　田中 健"
+        }
+      ],
+      "cues": [
+        {
+          "speaker": "佐藤 美咲",
+          "time": "00:12:08",
+          "text": "リリースするかどうかは、金曜日に判断しましょう。"
+        },
+        {
+          "speaker": "鈴木 遥",
+          "time": "00:14:22",
+          "text": "移行計画は私が更新して、明日の17時までにリリース準備のチャネルに載せます。"
+        },
+        {
+          "speaker": "田中 健",
+          "time": "00:21:05",
+          "text": "障害が起きたときの連絡担当はまだ決まっていません。"
+        }
+      ],
+      "via": "sample",
+      "revision": 1,
+      "full_transcript": true
+    },
+    {
+      "id": "n1",
+      "title": "企画チーム週次",
+      "source": "m1",
+      "started": "2026-12-15T16:00",
+      "summary": "今週の利用状況をまとめ、先週との差を次の施策に反映します。",
+      "decisions": [
+        {
+          "text": "集計期間を月曜から日曜に統一します。",
+          "evidence": "00:03:18　高橋 葵"
+        }
+      ],
+      "actions": [
+        {
+          "title": "週次レポートの数値を確認する",
+          "owner": "鈴木 遥",
+          "due": "2026-12-16T16:30",
+          "evidence": "00:08:50　鈴木 遥"
+        }
+      ],
+      "open": [
+        {
+          "text": "新しい計測項目の担当者を次回決めます。",
+          "evidence": "00:19:40　山本 直子"
+        }
+      ],
+      "cues": [
+        {
+          "speaker": "高橋 葵",
+          "time": "00:03:18",
+          "text": "集計は月曜から日曜までで統一しましょう。"
+        },
+        {
+          "speaker": "鈴木 遥",
+          "time": "00:08:50",
+          "text": "週次レポートの数値は私が明日16時半までに確認します。"
+        },
+        {
+          "speaker": "山本 直子",
+          "time": "00:19:40",
+          "text": "新しい計測項目の担当は次回決めましょう。"
+        }
+      ],
+      "via": "sample",
+      "revision": 1,
+      "full_transcript": true
+    },
+    {
+      "id": "n2",
+      "title": "顧客提案の事前確認",
+      "source": "m2",
+      "started": "2026-12-15T11:00",
+      "summary": "顧客への提案に新機能の説明を追加します。",
+      "decisions": [
+        {
+          "text": "資料には新機能の操作例を載せます。",
+          "evidence": "00:02:55　伊藤 絵里"
+        }
+      ],
+      "actions": [
+        {
+          "title": "新機能の説明資料を作成する",
+          "owner": "鈴木 遥",
+          "due": "2026-12-18T14:00",
+          "evidence": "00:18:07　鈴木 遥"
+        }
+      ],
+      "open": [
+        {
+          "text": "デモの進行役を確認する必要があります。",
+          "evidence": "00:32:20　伊藤 絵里"
+        }
+      ],
+      "cues": [
+        {
+          "speaker": "伊藤 絵里",
+          "time": "00:02:55",
+          "text": "資料には新機能の操作例を載せることにしましょう。"
+        },
+        {
+          "speaker": "鈴木 遥",
+          "time": "00:18:07",
+          "text": "私が金曜日の14時までに説明資料を用意します。"
+        },
+        {
+          "speaker": "伊藤 絵里",
+          "time": "00:32:20",
+          "text": "デモの進行役はまだ決まっていません。"
+        }
+      ],
+      "via": "sample",
+      "revision": 1,
+      "full_transcript": true
+    },
+    {
+      "id": "n3",
+      "title": "リリース判定会",
+      "source": "m3",
+      "started": "2026-12-14T13:00",
+      "summary": "検証結果を再確認し、判定を金曜日に持ち越しました。",
+      "decisions": [
+        {
+          "text": "新たに見つかった課題を次の検証対象にします。",
+          "evidence": "00:01:20　小林 大輔"
+        }
+      ],
+      "actions": [
+        {
+          "title": "検証対象の一覧を見直す",
+          "owner": "鈴木 遥",
+          "due": "2026-12-17T12:00",
+          "evidence": "00:15:21　鈴木 遥"
+        }
+      ],
+      "open": [
+        {
+          "text": "緊急度の判定基準を再確認します。",
+          "evidence": "00:20:42　田中 健"
+        }
+      ],
+      "cues": [
+        {
+          "speaker": "小林 大輔",
+          "time": "00:01:20",
+          "text": "新しい課題も次の検証に入れましょう。"
+        },
+        {
+          "speaker": "鈴木 遥",
+          "time": "00:15:21",
+          "text": "私が木曜のお昼までに対象一覧を見直します。"
+        },
+        {
+          "speaker": "田中 健",
+          "time": "00:20:42",
+          "text": "緊急度の基準は再確認しましょう。"
+        }
+      ],
+      "via": "sample",
+      "revision": 1,
+      "full_transcript": true
+    }
+  ]
+}
