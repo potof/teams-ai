@@ -162,6 +162,10 @@ pub struct Message {
     pub text: String,
     /// Set only by the host, never read from Teams.
     pub seen: i64,
+    /// One opaque review token per incoming version. It never affects the
+    /// source signature or the Teams read state.
+    pub review: String,
+    pub changed: i64,
     pub stable: bool,
     pub thread: String,
 }
@@ -346,6 +350,29 @@ impl Workspace {
             },
         );
         self.audit.truncate(2500);
+    }
+    pub fn reviewed_item(&mut self, item_id: &str) {
+        if let Some(item) = self.items.iter().find(|it| it.id == item_id && !it.stale) {
+            if let Some(m) = self
+                .sources
+                .iter_mut()
+                .find(|s| s.id == item.source)
+                .and_then(|s| {
+                    s.messages
+                        .iter_mut()
+                        .find(|m| m.id == item.message && m.signature() == item.fingerprint)
+                })
+            {
+                m.review.clear();
+            }
+        }
+    }
+    pub fn review_count(&self) -> usize {
+        self.sources
+            .iter()
+            .flat_map(|s| s.messages.iter())
+            .filter(|m| !m.review.is_empty())
+            .count()
     }
     pub fn prune(&mut self, t: i64) {
         let end = t - self.config.chat_days * DAY;

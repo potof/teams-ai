@@ -17,6 +17,7 @@ struct Ui {
     calls: Mutex<Vec<String>>,
     page: Mutex<Option<Page>>,
     disconnect: Mutex<bool>,
+    cold: Mutex<bool>,
 }
 impl Ui {
     fn set(&self, id: &str, text: &str) {
@@ -53,12 +54,16 @@ impl Ui {
     }
 }
 impl Host for Ui {
+    fn ensure_view(&self) -> Result<bool> {
+        Ok(std::mem::take(&mut *self.cold.lock().unwrap()))
+    }
     fn evaluate(&self, expr: &str) -> Result<Value> {
         let (_, args) = expr.rsplit_once("\n(").unwrap();
         let v: Value = serde_json::from_str(args.trim_end_matches(')'))?;
         let op = v["op"].as_str().unwrap();
         self.calls.lock().unwrap().push(op.into());
         match op {
+            "loaded" => Ok(json!({"ready":self.count("loaded")>=3})),
             "read" => Ok(json!({"page":self.page.lock().unwrap().as_ref().unwrap()})),
             "send" if *self.disconnect.lock().unwrap() => bail!("offline"),
             "activate" | "compose" | "send" => Ok(json!({"ok":true})),
@@ -368,5 +373,70 @@ fn invalid_rules_do_not_lose_unprocessed_requests() -> Result<()> {
     assert_eq!(view["w"]["sources"][0]["changes"], json!(["new"]));
     assert_eq!(view["w"]["items"][0]["message"], "new");
     assert_eq!(s.call(json!({"op":"sync"}))?["count"], 0);
+    Ok(())
+}
+
+#[test]
+fn reviewing_a_snapshot_leaves_new_arrivals_and_later_edits_unseen() -> Result<()> {
+    let (_dir, s, h) = service();
+    let item = register(&s, &h)?;
+    h.set("b", "これは確認用のお知らせです。");
+    s.call(json!({"op":"sync"}))?;
+    let before = state(&s);
+    let messages = &before["w"]["sources"][0]["messages"];
+    let review = json!({"op":"review","versions":[messages[0]["review"], messages[1]["review"]]});
+    assert_eq!(s.activity().unwrap().unseen, 2);
+    assert_eq!(s.call(json!({"op":"sync"}))?["count"], 0);
+    assert_eq!(state(&s)["review_count"], 2);
+    h.page.lock().unwrap().as_mut().unwrap().messages[1].text = "お知らせの訂正です。".into();
+    h.set("c", "確認中です。");
+    s.call(json!({"op":"sync"}))?;
+    assert_eq!(s.call(review.clone())?["count"], 1);
+    assert!(s.call(review).is_err());
+    let current = state(&s);
+    assert_eq!(current["review_count"], 2);
+    let messages = &current["w"]["sources"][0]["messages"];
+    assert_eq!(messages[0]["review"], "");
+    assert_ne!(messages[1]["review"], "");
+    assert_ne!(messages[2]["review"], "");
+    assert_eq!(current["w"]["items"][0]["id"], item);
+    assert_eq!(current["w"]["items"][0]["status"], "open");
+    s.call(json!({"op":"sync"}))?;
+    assert_eq!(s.activity().unwrap().unseen, 2);
+    assert_eq!(s.activity().unwrap().replies, 1);
+    assert_eq!(h.count("send"), 0);
+    Ok(())
+}
+
+#[test]
+fn reviewed_items_do_not_reappear_on_refresh_and_own_messages_stay_out() -> Result<()> {
+    let (_dir, s, h) = service();
+    let item = register(&s, &h)?;
+    assert_eq!(s.activity().unwrap().unseen, 1);
+    s.call(json!({"op":"item","id":item,"action":"done"}))?;
+    h.set("mine", "了解しました。");
+    h.page.lock().unwrap().as_mut().unwrap().messages[1].mine = true;
+    s.call(json!({"op":"sync"}))?;
+    assert_eq!(state(&s)["review_count"], 0);
+    h.page.lock().unwrap().as_mut().unwrap().messages[0].text = "期限が更新されています。".into();
+    s.call(json!({"op":"sync"}))?;
+    assert_eq!(s.activity().unwrap().unseen, 1);
+    s.call(json!({"op":"item","id":item,"action":"ignored"}))?;
+    assert_eq!(s.activity().unwrap().unseen, 1);
+    Ok(())
+}
+
+#[test]
+fn scheduled_sync_waits_for_a_cold_session_without_repeated_activation() -> Result<()> {
+    let (_dir, s, h) = service();
+    register(&s, &h)?;
+    *h.cold.lock().unwrap() = true;
+    s.tick()?;
+    assert_eq!(h.count("loaded"), 3);
+    assert_eq!(h.count("activate"), 1);
+    s.call(json!({"op":"sync"}))?;
+    assert_eq!(h.count("loaded"), 3);
+    assert_eq!(h.count("activate"), 2);
+    assert_eq!(h.count("compose"), 0);
     Ok(())
 }

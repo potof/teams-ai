@@ -140,6 +140,8 @@ impl Engine {
             }
             m.seen = old.map(|m| m.seen).unwrap_or(t);
             if old.is_none_or(|p| p.signature() != fp) {
+                m.changed = t;
+                m.review = if m.mine { String::new() } else { uid() };
                 changed.insert(m.id.clone());
                 source.observed.push(fp.clone());
                 for item in self.w.items.iter_mut().filter(|it| {
@@ -147,6 +149,9 @@ impl Engine {
                 }) {
                     item.stale = true;
                 }
+            } else if let Some(p) = old {
+                m.changed = p.changed;
+                m.review.clone_from(&p.review);
             }
             incoming.push(m);
         }

@@ -33,6 +33,7 @@ function teamsSurface(allowed) {
       b.click()
       return true
     }
+    if (op === 'loaded') return { ready: !!first(s.account) && !!(first(s.side) || first(s.title)) }
     if (op === 'diagnose') {
       // Count matches only. No names, DOM text, IDs, URLs or screenshots.
       const counts = {}

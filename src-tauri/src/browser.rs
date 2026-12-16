@@ -59,8 +59,9 @@ pub trait Host: Send + Sync {
     fn show(&self, _visible: bool) -> Result<()> {
         Ok(())
     }
-    fn ensure_view(&self) -> Result<()> {
-        Ok(())
+    /// True only when this call created the WebView, before Teams is ready.
+    fn ensure_view(&self) -> Result<bool> {
+        Ok(false)
     }
     fn startup(&self, _enabled: bool) -> Result<()> {
         Ok(())
@@ -246,7 +247,22 @@ impl Driver<'_> {
             id.verified(),
             "会話またはアカウントの識別情報が不足しています。"
         );
-        self.host.ensure_view()?;
+        if self.host.ensure_view()? {
+            // Let a restored session render after starting in the tray. Only
+            // check whether controls exist, never click through sign-in.
+            let start = std::time::Instant::now();
+            for _ in 0..40 {
+                self.checked()?;
+                if start.elapsed() >= Duration::from_secs(12)
+                    || self
+                        .call("loaded", None, json!({}))
+                        .is_ok_and(|v| v["ready"] == true)
+                {
+                    break;
+                }
+                self.host.wait(300);
+            }
+        }
         self.call("activate", Some(id), json!({}))?;
         self.host.wait(350);
         self.ready(id)

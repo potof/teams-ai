@@ -962,3 +962,39 @@ details summary {
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
+.chat-filter {
+  margin-top: 14px;
+}
+.review-row {
+  border-bottom: 1px solid var(--line);
+  padding-block: 3px;
+  gap: 12px;
+}
+.review-row .choice {
+  border-bottom: 0;
+  min-width: 0;
+}
+.review-row > button:last-child {
+  flex-shrink: 0;
+}
+.review-meta {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.review-meta b {
+  color: var(--ink);
+  font-size: 13px;
+}
+.review-meta time {
+  margin-left: auto;
+}
+.review-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  margin-top: 7px;
+  line-height: 1.65;
+}

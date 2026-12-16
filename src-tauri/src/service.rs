@@ -49,6 +49,15 @@ impl Sessions {
         }
     }
 }
+/// Minimal data for the notification area. No chat names or message content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Activity {
+    pub unseen: usize,
+    pub replies: usize,
+    pub problem: bool,
+    pub mode: &'static str,
+}
+
 #[derive(Clone)]
 pub struct Service {
     inner: Arc<Mutex<Sessions>>,
@@ -126,6 +135,46 @@ impl Service {
         let result = sessions.run(req);
         self.update(sessions.engine())?;
         result
+    }
+    pub fn activity(&self) -> Option<Activity> {
+        // A long scan should not block a tray refresh.
+        let mut sessions = self.inner.try_lock().ok()?;
+        if sessions.demo.is_some() {
+            return Some(Activity {
+                unseen: 0,
+                replies: 0,
+                problem: false,
+                mode: "サンプル",
+            });
+        }
+        let engine = sessions.engine();
+        let w = &engine.w;
+        let mode = if engine.manual {
+            "Teams を操作中"
+        } else if w.paused {
+            "一時停止中"
+        } else if w.config.automatic {
+            "自動確認中"
+        } else {
+            "手動確認"
+        };
+        Some(Activity {
+            mode,
+            unseen: w.review_count(),
+            replies: w
+                .items
+                .iter()
+                .filter(|it| {
+                    it.kind != "waiting"
+                        && matches!(it.status.as_str(), "open" | "unknown" | "sending")
+                })
+                .count(),
+            problem: !w.last_error.is_empty()
+                || w.deliveries.iter().any(|d| d.state == "unknown")
+                || w.sources
+                    .iter()
+                    .any(|s| s.enabled && !matches!(s.coverage.as_str(), "ok" | "initial")),
+        })
     }
     pub fn tick(&self) -> Result<()> {
         let Ok(mut sessions) = self.inner.try_lock() else {

@@ -11,6 +11,39 @@ fn deadline(req: &Value) -> Result<String> {
     Ok(due)
 }
 impl Engine {
+    pub(super) fn review(&mut self, req: &Value) -> Result<Value> {
+        let versions = req["versions"]
+            .as_array()
+            .context("対象の発言を選択してください。")?;
+        ensure!(
+            (1..=MAX_MESSAGES * MAX_SOURCES).contains(&versions.len()),
+            "対象の発言を確認してください。"
+        );
+        let selected = versions
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|token| token.len() == 32)
+            .collect::<std::collections::HashSet<_>>();
+        let mut count = 0;
+        for m in self.w.sources.iter_mut().flat_map(|s| &mut s.messages) {
+            if selected.contains(m.review.as_str()) {
+                m.review.clear();
+                count += 1;
+            }
+        }
+        // A newer edit or arrival must not be cleared by reviewing an older list.
+        ensure!(
+            count > 0,
+            "発言が更新されています。もう一度確認してください。"
+        );
+        self.w.log(
+            "発言を確認",
+            &format!("{count} 件をアプリ内で確認済みに変更"),
+            "",
+        );
+        Ok(json!({"count":count}))
+    }
+
     pub(super) fn change_source(&mut self, req: &Value) -> Result<Value> {
         let id = field(req, "id")?;
         let n = self.id_index(id)?;
@@ -156,6 +189,9 @@ impl Engine {
             _ => bail!("操作を確認してください。"),
         };
         it.updated = now();
+        if matches!(action, "done" | "ignored" | "held") {
+            self.w.reviewed_item(id);
+        }
         self.w.log("項目を更新", label, id);
         Ok(Value::Null)
     }

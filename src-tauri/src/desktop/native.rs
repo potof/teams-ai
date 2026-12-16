@@ -174,9 +174,9 @@ impl Native {
     }
 }
 impl Host for Native {
-    fn ensure_view(&self) -> Result<()> {
+    fn ensure_view(&self) -> Result<bool> {
         if self.app.get_webview("teams").is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let app = self.app.clone();
         let dir = self.root.join("TeamsWebView2");
@@ -222,7 +222,7 @@ impl Host for Native {
             .context("メイン画面がありません。")?;
         let view = window.add_child(builder, rect.position, rect.size)?;
         view.hide()?;
-        Ok(())
+        Ok(true)
     }
     fn show(&self, visible: bool) -> Result<()> {
         if visible {

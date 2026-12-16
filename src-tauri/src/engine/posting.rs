@@ -223,6 +223,9 @@ impl Engine {
                 it.draft_edited = true;
             }
         }
+        if state == "confirmed" && position.is_some() {
+            self.w.reviewed_item(&ticket.origin);
+        }
         if state != "unknown" {
             self.w.deliveries[0].pending_text.clear();
         }
@@ -268,6 +271,10 @@ impl Engine {
             it.updated = now();
         }
         let reason = d.reason.clone();
+        if sent {
+            let item = d.item.clone();
+            self.w.reviewed_item(&item);
+        }
         self.w.log("送信結果を確認", &reason, id);
         Ok(Value::Null)
     }

@@ -1,4 +1,5 @@
 mod check;
+mod indicator;
 mod native;
 use crate::{
     ai::Policy,
@@ -163,6 +164,87 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
     Ok(())
 }
 
+fn diagnostic_report(handle: &AppHandle, root: &Path) {
+    let result = self_test_webview(handle, root);
+    let report = match &result {
+        Ok(()) => json!({
+            "result":"ok", "dpapi":true, "sqlite":true, "markdown":true,
+            "viewer_ipc":true, "child_webview2":true, "hidden_cdp":true,
+            "sample_viewer":true, "fixture_draft":true,
+            "fixture_block_on_change":true, "fixture_reply":true
+        }),
+        Err(e) => json!({"result":"failed","stage":e.to_string()}),
+    };
+    let written = fs::File::create_new("teams-assist-self-test.json")
+        .is_ok_and(|file| serde_json::to_writer_pretty(file, &report).is_ok());
+    handle.exit(if written && result.is_ok() { 0 } else { 1 });
+}
+
+fn background(handle: AppHandle, service: Service) {
+    let mut previous = None;
+    loop {
+        if let Some(next) = service.activity() {
+            if Some(next) != previous && indicator::update(&handle, next).is_ok() {
+                previous = Some(next);
+            }
+        }
+        thread::sleep(Duration::from_secs(10));
+        let _ = service.tick();
+    }
+}
+
+fn setup(app: &mut tauri::App, diag: bool, in_tray: bool) -> Result<()> {
+    let temp = if diag {
+        Some(tempfile::tempdir()?)
+    } else {
+        None
+    };
+    let root = if let Some(dir) = &temp {
+        dir.path().to_path_buf()
+    } else {
+        app.path().app_local_data_dir()?
+    };
+    fs::create_dir_all(&root)?;
+    if diag {
+        self_test_disk(&root)?;
+    }
+    let handle = app.handle().clone();
+    let host = Arc::new(Native::new(handle.clone(), root.clone()));
+    let service = Service::new(
+        Store::windows(&root.join("assist.sqlite"))?,
+        root.clone(),
+        host,
+        Mode::Desktop,
+    )?;
+    app.manage(service.clone());
+    let config = &app.config().app.windows[0];
+    let ui = WebviewWindowBuilder::from_config(app, config)?
+        .data_directory(root.join("Viewer"))
+        .on_navigation(local_ui)
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .visible(!diag && !in_tray)
+        .build()?;
+    if diag {
+        thread::spawn(move || {
+            let _temp = temp;
+            diagnostic_report(&handle, &root);
+        });
+    } else {
+        // Some managed Windows shells disable tray icons. Never leave an
+        // invisible instance the user cannot open or quit.
+        let has_tray = tray(app.handle()).is_ok();
+        if !has_tray {
+            ui.show()?;
+            ui.set_title("Teams Assist（トレイを利用できないため、× で終了）")?;
+        }
+        if !has_tray || !in_tray {
+            let _ = ui.set_focus();
+        }
+        thread::spawn(move || background(handle, service));
+    }
+    Ok(())
+}
+
 fn start() -> Result<()> {
     let diag = std::env::args().any(|arg| arg == "--self-test");
     let in_tray = std::env::args().any(|arg| arg == "--tray");
@@ -172,60 +254,29 @@ fn start() -> Result<()> {
             show_main(handle)
         }));
     }
-    builder.invoke_handler(tauri::generate_handler![assist])
-        .on_window_event(move|window,event|{
-            if window.label()!="main"{return}
-            match event{
-                WindowEvent::CloseRequested{api,..} if !diag=>{
+    builder
+        .invoke_handler(tauri::generate_handler![assist])
+        .on_window_event(move |window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            let app = window.app_handle();
+            match event {
+                WindowEvent::CloseRequested { api, .. }
+                    if !diag && app.tray_by_id("assist").is_some() =>
+                {
                     api.prevent_close();
-                    let _=window.hide();
+                    let _ = window.hide();
                 }
-                WindowEvent::Resized(_)|WindowEvent::ScaleFactorChanged{..}=>{
-                    let app=window.app_handle();
-                    if let (Some(view),Ok(r))=(app.get_webview("teams"),native::bounds(app)){let _=view.set_bounds(r);}
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                    if let (Some(view), Ok(r)) = (app.get_webview("teams"), native::bounds(app)) {
+                        let _ = view.set_bounds(r);
+                    }
                 }
-                _=>{}
+                _ => {}
             }
         })
-        .setup(move |app|{
-            let temp=if diag{Some(tempfile::tempdir()?)}else{None};
-            let root=if let Some(dir)=&temp{dir.path().to_path_buf()}else{app.path().app_local_data_dir()?};
-            fs::create_dir_all(&root)?;
-            if diag{self_test_disk(&root)?;}
-            let handle=app.handle().clone();
-            let host=Arc::new(Native::new(handle.clone(),root.clone()));
-            let service=Service::new(Store::windows(&root.join("assist.sqlite"))?,root.clone(),host,Mode::Desktop)?;
-            app.manage(service.clone());
-            let config=&app.config().app.windows[0];
-            let ui=WebviewWindowBuilder::from_config(app,config)?
-                .data_directory(root.join("Viewer"))
-                .on_navigation(local_ui)
-                .on_new_window(|_,_|NewWindowResponse::Deny)
-                .visible(!diag&&!in_tray).build()?;
-            if diag{
-                thread::spawn(move||{
-                    let _temp=temp;
-                    let result=self_test_webview(&handle,&root);
-                    let report=match &result{
-                      Ok(())=>json!({"result":"ok","dpapi":true,"sqlite":true,"markdown":true,"viewer_ipc":true,"child_webview2":true,"hidden_cdp":true,"sample_viewer":true,"fixture_draft":true,"fixture_block_on_change":true,"fixture_reply":true}),
-                      Err(e)=>json!({"result":"failed","stage":e.to_string()})
-                    };
-                    let mut ok=result.is_ok();
-                    if let Ok(mut file)=fs::File::create_new("teams-assist-self-test.json"){
-                        ok &= serde_json::to_writer_pretty(&mut file,&report).is_ok();
-                    }else{ok=false;}
-                    handle.exit(if ok{0}else{1});
-                });
-            }else{
-                tray(app.handle())?;
-                if !in_tray{let _=ui.set_focus();}
-                thread::spawn(move||loop{
-                    thread::sleep(Duration::from_secs(10));
-                    let _=service.tick();
-                });
-            }
-            Ok(())
-        })
+        .setup(move |app| Ok(setup(app, diag, in_tray)?))
         .run(tauri::generate_context!())?;
     Ok(())
 }

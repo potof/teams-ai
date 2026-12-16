@@ -6,6 +6,7 @@ import {
   sourceOf,
   operation,
   stamp,
+  dateTime,
   due,
   liveItem,
   useApp,
@@ -105,82 +106,146 @@ function History() {
   )
 }
 function RecentChanges() {
-  const { state, open, go } = useApp()
+  const { state, open, go, run, notify, working } = useApp()
   const { w } = state
+  // Keep the revision list stable while the user reviews it. Edits and newly
+  // arriving messages get fresh tokens and require an explicit refresh.
+  const versions = () =>
+    new Set(w.sources.flatMap((s) => s.messages.filter((m) => m.review).map((m) => m.review)))
+  const [snapshot, setSnapshot] = useState(versions)
   const [category, setCategory] = useState('')
+  const [chat, setChat] = useState('')
   const [limit, setLimit] = useState(25)
   const items = new Map(w.items.filter((i) => !i.stale).map((i) => [i.source + '|' + i.message, i]))
   const changes = w.sources
-    .flatMap((source) => {
-      const ids = new Set(source.changes)
-      return source.messages
-        .filter((m) => ids.has(m.id))
+    .flatMap((source) =>
+      source.messages
+        .filter((m) => m.review && snapshot.has(m.review))
         .map((m) => {
           const item = items.get(source.id + '|' + m.id)
           const kind = item
-            ? item.kind === 'waiting'
-              ? '相手待ち'
-              : item.kind === 'promise'
-                ? '約束'
-                : item.kind === 'check'
-                  ? '要確認'
-                  : '依頼・質問'
+            ? item.kind === 'check'
+              ? '要確認'
+              : '依頼・質問'
             : /決定|確定|合意|採用します/.test(m.text) && !/未定|保留|検討|未決|提案|[？?]/.test(m.text)
               ? '決定の候補'
               : 'その他'
           return { source, m, item, kind }
         })
-        .reverse()
-    })
-    .sort(
-      (a, b) =>
-        Number(!!b.item?.urgent) - Number(!!a.item?.urgent) || b.source.last_success - a.source.last_success,
+        .reverse(),
     )
-  const categories = [...new Set(changes.map((x) => x.kind))]
-  const rows = changes.filter((x) => !category || category === x.kind)
-  if (!changes.length) return <Blank>直近の同期では新しい発言や変更はありません。</Blank>
+    .sort((a, b) => Number(!!b.item?.urgent) - Number(!!a.item?.urgent) || b.m.changed - a.m.changed)
+  const options = w.sources.filter((s) => s.messages.some((m) => m.review && snapshot.has(m.review)))
+  const selectedChat = options.some((s) => s.id === chat) ? chat : ''
+  const scoped = changes.filter((x) => !selectedChat || x.source.id === selectedChat)
+  const categories = [...new Set(scoped.map((x) => x.kind))]
+  const selectedKind = categories.includes(category) ? category : ''
+  const rows = scoped.filter((x) => !selectedKind || selectedKind === x.kind)
+  const shown = rows.slice(0, limit)
+  async function review(versions: string[]) {
+    const result = await run<{ count: number }>({ op: 'review', versions })
+    if (result) notify(result.count + ' 件をアプリ内で確認済みにしました')
+  }
+  const fresh = state.review_count - changes.length
+  const refresh = fresh > 0 && (
+    <div className="notebox c between wrap" role="status">
+      新着・編集が {fresh} 件あります。
+      <Button
+        onClick={() => {
+          setSnapshot(versions())
+          setChat('')
+          setCategory('')
+          setLimit(25)
+        }}
+      >
+        新着を表示
+      </Button>
+    </div>
+  )
+  if (!changes.length) return refresh || <Blank icon={<CheckCircle2 />}>未確認の発言はありません。</Blank>
   return (
     <>
-      <p className="faint">各会話で最後に取得した新規・更新分です。発言を選ぶと詳細を開けます。</p>
+      <p className="faint">
+        新着と編集された発言が残ります。ここで確認済みにしても、要返信や TODO、Teams
+        の既読状態は変わりません。
+      </p>
+      {refresh}
+      {options.length > 1 && (
+        <select
+          className="chat-filter"
+          aria-label="未確認の会話"
+          value={selectedChat}
+          onChange={(e) => {
+            setChat(e.target.value)
+            setCategory('')
+            setLimit(25)
+          }}
+        >
+          <option value="">すべての会話</option>
+          {options.map((s) => (
+            <option value={s.id} key={s.id}>
+              {s.group && s.group + '　/　'}
+              {s.identity.title}
+            </option>
+          ))}
+        </select>
+      )}
       <div className="wrap c change-filter">
         {['', ...categories].map((c) => (
           <button
             key={c}
-            aria-pressed={category === c}
-            className={'tag ' + (category === c ? 'purple' : '')}
+            aria-pressed={selectedKind === c}
+            className={'tag ' + (selectedKind === c ? 'purple' : '')}
             onClick={() => {
               setCategory(c)
               setLimit(25)
             }}
           >
-            {c || 'すべて'}　{c ? changes.filter((x) => x.kind === c).length : changes.length}
+            {c || 'すべて'}　{c ? scoped.filter((x) => x.kind === c).length : scoped.length}
           </button>
         ))}
       </div>
-      {rows.slice(0, limit).map(({ source, m, item, kind }) => (
-        <button
-          key={source.id + '|' + m.id}
-          className="choice"
-          onClick={() =>
-            item
-              ? go(item.kind === 'waiting' ? 'waiting' : 'inbox', item.id)
-              : open({ kind: 'messages', source: source.id, message: m.id })
-          }
-        >
-          <Tag tone={item?.urgent ? 'red' : kind === '決定の候補' ? 'teal' : item ? 'blue' : ''}>{kind}</Tag>
-          <span className="fill">
-            <b className="trunc block">{item?.title || m.text}</b>
-            <small>
-              {m.author || '投稿者不明'}　{source.identity.title}　{stamp(source.last_success)} 取得
-            </small>
-          </span>
-          <ArrowRight size={15} />
-        </button>
+      {shown.map(({ source, m, item, kind }) => (
+        <div key={m.review} className="review-row c">
+          <button
+            className="choice fill"
+            onClick={() =>
+              item
+                ? go(item.kind === 'waiting' ? 'waiting' : 'inbox', item.id)
+                : open({ kind: 'messages', source: source.id, message: m.id })
+            }
+          >
+            <span className="fill">
+              <span className="wrap c review-meta">
+                <Tag tone={item?.urgent ? 'red' : kind === '決定の候補' ? 'teal' : item ? 'blue' : ''}>
+                  {kind}
+                </Tag>
+                <b>{m.author || '投稿者不明'}</b>
+                <span>{source.identity.title}</span>
+                <time>{m.time ? dateTime(m.time) : stamp(m.changed) + ' 取得'}</time>
+              </span>
+              <span className="review-text">{m.text}</span>
+            </span>
+            <ArrowRight size={15} />
+          </button>
+          <Button disabled={working} onClick={() => review([m.review])}>
+            <Check size={15} />
+            確認済み
+          </Button>
+        </div>
       ))}
       {rows.length > limit && (
         <button className="link extra" onClick={() => setLimit(limit + 25)}>
           さらに表示
         </button>
+      )}
+      {shown.length > 1 && (
+        <div className="modalfoot">
+          <Button disabled={working} onClick={() => review(shown.map((r) => r.m.review))}>
+            <CheckCircle2 size={16} />
+            表示中の {shown.length} 件を確認済みにする
+          </Button>
+        </div>
       )}
     </>
   )
@@ -205,7 +270,7 @@ function Notice() {
           優先・期限・要確認
         </button>
         <button className={recent ? 'active' : ''} onClick={() => setRecent(true)}>
-          直近の更新
+          未確認の発言　{state.review_count}
         </button>
       </div>
       {recent ? (
@@ -467,7 +532,16 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
     <Modal
       key={d.kind}
       title={title}
-      wide={['settings', 'messages', 'editNote', 'history', 'search', 'sources', 'approve'].includes(d.kind)}
+      wide={[
+        'settings',
+        'messages',
+        'editNote',
+        'history',
+        'search',
+        'sources',
+        'approve',
+        'notice',
+      ].includes(d.kind)}
       close={close}
       busy={busy}
       error={error}

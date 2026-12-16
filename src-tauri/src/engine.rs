@@ -116,7 +116,7 @@ impl Engine {
         for s in w["sources"].as_array_mut().unwrap() {
             s.as_object_mut().unwrap().remove("observed");
         }
-        json!({"w":w,"demo":self.mode==Mode::Demo,"manual":self.manual,"has_key":!self.token.is_empty(),
+        json!({"w":w,"demo":self.mode==Mode::Demo,"manual":self.manual,"has_key":!self.token.is_empty(),"review_count":self.w.review_count(),
             "config_dir":self.root.join("config").to_string_lossy(),"demo_time":sample::DATE})
     }
     fn save(&mut self) -> Result<()> {
@@ -358,6 +358,7 @@ impl Engine {
                 self.dismiss();
                 Ok(Value::Null)
             }
+            "review" => self.review(&req),
             "item" => self.change_item(&req),
             "pin" => self.pin(&req),
             "task" => self.change_task(&req),

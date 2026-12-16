@@ -115,6 +115,7 @@ function TopBar() {
         <IconBtn title="お知らせ" className="bell" onClick={() => open({ kind: 'notice' })}>
           <Bell size={18} />
           {(issue ||
+            state.review_count > 0 ||
             w.items.some(
               (i) =>
                 liveItem(i) &&

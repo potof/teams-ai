@@ -4,8 +4,15 @@ const button = (p: Page, name: string) => p.getByRole('button', { name, exact: t
 const nav = (p: Page, name: string) => p.locator('aside').getByTitle(name, { exact: true })
 const dialog = (p: Page) => p.getByRole('dialog')
 const modal = (p: Page, name: string) => dialog(p).getByRole('button', { name, exact: true })
-async function demo(p: Page) {
+// The offline server holds a single session. A failed test must not leave the
+// sample workspace open for the next browser context.
+test.beforeEach(async ({ page: p }) => {
   await p.goto('/')
+  await p.locator('[data-assist-ready=yes]').waitFor({ state: 'attached' })
+  await p.locator('main').waitFor()
+  if (await nav(p, 'サンプルを終了').isVisible()) await leave(p)
+})
+async function demo(p: Page) {
   await button(p, 'サンプルを試す').click()
   await expect(p.locator('.topdetail h2')).toContainText('移行計画の共有時間について')
 }
@@ -23,6 +30,8 @@ test('Review, cancel, edit, search and approve one reply without a real account'
   await expect(dialog(p)).toContainText('リリース準備')
   await expect(dialog(p)).toContainText('内容を確認して、改めてご連絡します。')
   await modal(p, 'キャンセル').click()
+  // Discard is an IPC round trip. Only the inbox accepts Ctrl+K.
+  await expect(dialog(p)).toHaveCount(0)
   await expect(draft).toHaveValue('内容を確認して、改めてご連絡します。')
   await p.keyboard.press('Control+k')
   await dialog(p).getByRole('textbox').fill('移行計画')
@@ -66,6 +75,25 @@ test('Task, meeting evidence, Markdown export and waiting timeline stay connecte
   await expect(p.locator('.details')).toContainText('再表示')
   await leave(p)
 })
+test('Review only the shown messages without completing tasks or pending requests', async ({ page: p }) => {
+  await demo(p)
+  await p.getByTitle('お知らせ', { exact: true }).click()
+  const panel = dialog(p)
+  await panel.getByRole('button', { name: /未確認の発言/ }).click()
+  const row = panel.locator('.review-row')
+  const total = await row.count()
+  expect(total).toBeGreaterThan(1)
+  await panel.getByLabel('未確認の会話').selectOption({ index: 1 })
+  await expect(row).toHaveCount(1)
+  await modal(p, '確認済み').click()
+  await expect(row).toHaveCount(total - 1)
+  await panel.getByRole('button', { name: /表示中の .* 件を確認済みにする/ }).click()
+  await expect(panel).toContainText('未確認の発言はありません。')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.qtitle')).toContainText('5 件')
+  await expect(nav(p, '自分の TODO')).toContainText('6')
+  await leave(p)
+})
 test('Approval remains reachable at the minimum desktop size and no horizontal overflow', async ({
   page: p,
 }) => {
@@ -87,7 +115,6 @@ test('Approval remains reachable at the minimum desktop size and no horizontal o
 test('First setup through real CDP on the offline page, create a TODO and take meeting notes', async ({
   page: p,
 }) => {
-  await p.goto('/')
   await p.getByRole('button', { name: /自分の表示名を入力/ }).click()
   await dialog(p).getByLabel('Teams の表示名', { exact: false }).fill('鈴木 遥')
   await dialog(p).getByLabel('呼び名・別表記', { exact: false }).fill('鈴木')

@@ -5,7 +5,7 @@ pub const DATE: &str = "2026-12-16T15:20:00+09:00";
 pub fn seed() -> Result<Workspace> {
     let mut w: Workspace = serde_json::from_str(include_str!("sample.json"))?;
     let t = now();
-    w.last_sync = t - 150;
+    w.last_sync = chrono::DateTime::parse_from_rfc3339(DATE)?.timestamp() - 150;
     for source in &mut w.sources {
         source.last_success = w.last_sync;
         source.range_start = source
@@ -26,6 +26,10 @@ pub fn seed() -> Result<Workspace> {
             .unwrap_or_default();
         for message in &mut source.messages {
             message.seen = t;
+            if !message.mine && source.changes.contains(&message.id) {
+                message.review = uid();
+                message.changed = w.last_sync;
+            }
         }
     }
     for item in &mut w.items {

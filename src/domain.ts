@@ -36,6 +36,8 @@ export interface Message {
   time: string
   text: string
   seen: number
+  changed: number
+  review: string
   stable: boolean
   thread: string
 }
@@ -164,6 +166,7 @@ export interface State {
   has_key: boolean
   config_dir: string
   demo_time: string
+  review_count: number
 }
 export interface Ticket {
   nonce: string
