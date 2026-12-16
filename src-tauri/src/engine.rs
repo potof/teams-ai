@@ -113,6 +113,9 @@ impl Engine {
     pub fn public(&self) -> Value {
         let mut w = json!(&self.w);
         w.as_object_mut().unwrap().remove("import_hashes");
+        for s in w["sources"].as_array_mut().unwrap() {
+            s.as_object_mut().unwrap().remove("observed");
+        }
         json!({"w":w,"demo":self.mode==Mode::Demo,"manual":self.manual,"has_key":!self.token.is_empty(),
             "config_dir":self.root.join("config").to_string_lossy(),"demo_time":sample::DATE})
     }
@@ -147,7 +150,9 @@ impl Engine {
     }
     fn model(&self) -> Result<Option<OpenAi<'_>>> {
         if self.w.config.use_ai && self.mode != Mode::Demo {
-            Ok(Some(OpenAi::new(&self.w.config, &self.token)?))
+            Ok(Some(
+                OpenAi::new(&self.w.config, &self.token)?.interruptible(&self.stop),
+            ))
         } else {
             Ok(None)
         }
@@ -214,6 +219,7 @@ impl Engine {
             if !matches!(
                 op.as_str(),
                 "inspect"
+                    | "diagnose"
                     | "choose"
                     | "directory"
                     | "begin_import"
@@ -309,6 +315,13 @@ impl Engine {
                     }
                 }
                 Ok(Value::Null)
+            }
+            "diagnose" => {
+                ensure!(self.manual && live, "Teams の画面を開いてください。");
+                let settings = browser::selectors(&self.config_dir())?;
+                let counts = self.driver(&settings).diagnose()?;
+                self.host.show(false)?;
+                Ok(counts)
             }
             "inspect" => {
                 ensure!(self.manual && live, "Teams の画面を開いてください。");

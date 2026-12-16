@@ -38,7 +38,7 @@ jobs:
         working-directory: src-tauri
         run: |
           rustup update stable --no-self-update
-          cargo +stable test --locked
+          cargo +stable test --locked --release --features custom-protocol
       - name: Build portable app and run offline diagnostics
         shell: pwsh
         run: ./tools/build-windows.ps1 -SkipFrontend

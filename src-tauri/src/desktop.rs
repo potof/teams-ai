@@ -1,3 +1,4 @@
+mod check;
 mod native;
 use crate::{
     ai::Policy,
@@ -130,7 +131,7 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
     for _ in 0..70 {
         if native::evaluate(
             &ui,
-            "({ready:document.documentElement.dataset.assistReady==='yes'})",
+            "({ready:document.documentElement.dataset.assistReady==='yes' && !!document.querySelector('.welcome .tour button')})",
         )
         .is_ok_and(|v| v["ready"] == true)
         {
@@ -140,6 +141,7 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
         thread::sleep(Duration::from_millis(200));
     }
     ensure!(ready, "viewer initialization");
+    check::sample(&ui)?;
     let window = app.get_window("main").context("window")?;
     let r = native::bounds(app)?;
     let child = window.add_child(
@@ -156,10 +158,7 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
     let v = native::evaluate(&child, "({answer:6*7, page:location.protocol})")?;
     ensure!(v["answer"] == 42 && v["page"] == "about:", "WebView2");
     child.hide()?;
-    ensure!(
-        native::evaluate(&child, "({hidden:4*2})")?["hidden"] == 8,
-        "hidden WebView2"
-    );
+    check::conversation(&child, root)?;
     child.close()?;
     Ok(())
 }
@@ -208,7 +207,7 @@ fn start() -> Result<()> {
                     let _temp=temp;
                     let result=self_test_webview(&handle,&root);
                     let report=match &result{
-                      Ok(())=>json!({"result":"ok","dpapi":true,"sqlite":true,"markdown":true,"viewer_ipc":true,"child_webview2":true,"hidden_cdp":true}),
+                      Ok(())=>json!({"result":"ok","dpapi":true,"sqlite":true,"markdown":true,"viewer_ipc":true,"child_webview2":true,"hidden_cdp":true,"sample_viewer":true,"fixture_draft":true,"fixture_block_on_change":true,"fixture_reply":true}),
                       Err(e)=>json!({"result":"failed","stage":e.to_string()})
                     };
                     let mut ok=result.is_ok();

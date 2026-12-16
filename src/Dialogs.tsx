@@ -47,7 +47,9 @@ function DeliveryEntry({ d }: { d: Delivery }) {
       {d.state === 'unknown' && (
         <>
           <div className="notebox">
-            {d.mode === 'like' ? '👍 いいね' : item?.draft || '会議チャットを確認してください。'}
+            {d.mode === 'like'
+              ? '👍 いいね'
+              : d.pending_text || item?.draft || '会議チャットを確認してください。'}
           </div>
           <div className="c wrap">
             <Button onClick={() => teams(d.source, item?.message)}>Teams を開く</Button>
@@ -102,7 +104,89 @@ function History() {
     </>
   )
 }
+function RecentChanges() {
+  const { state, open, go } = useApp()
+  const { w } = state
+  const [category, setCategory] = useState('')
+  const [limit, setLimit] = useState(25)
+  const items = new Map(w.items.filter((i) => !i.stale).map((i) => [i.source + '|' + i.message, i]))
+  const changes = w.sources
+    .flatMap((source) => {
+      const ids = new Set(source.changes)
+      return source.messages
+        .filter((m) => ids.has(m.id))
+        .map((m) => {
+          const item = items.get(source.id + '|' + m.id)
+          const kind = item
+            ? item.kind === 'waiting'
+              ? '相手待ち'
+              : item.kind === 'promise'
+                ? '約束'
+                : item.kind === 'check'
+                  ? '要確認'
+                  : '依頼・質問'
+            : /決定|確定|合意|採用します/.test(m.text) && !/未定|保留|検討|未決|提案|[？?]/.test(m.text)
+              ? '決定の候補'
+              : 'その他'
+          return { source, m, item, kind }
+        })
+        .reverse()
+    })
+    .sort(
+      (a, b) =>
+        Number(!!b.item?.urgent) - Number(!!a.item?.urgent) || b.source.last_success - a.source.last_success,
+    )
+  const categories = [...new Set(changes.map((x) => x.kind))]
+  const rows = changes.filter((x) => !category || category === x.kind)
+  if (!changes.length) return <Blank>直近の同期では新しい発言や変更はありません。</Blank>
+  return (
+    <>
+      <p className="faint">各会話で最後に取得した新規・更新分です。発言を選ぶと詳細を開けます。</p>
+      <div className="wrap c change-filter">
+        {['', ...categories].map((c) => (
+          <button
+            key={c}
+            aria-pressed={category === c}
+            className={'tag ' + (category === c ? 'purple' : '')}
+            onClick={() => {
+              setCategory(c)
+              setLimit(25)
+            }}
+          >
+            {c || 'すべて'}　{c ? changes.filter((x) => x.kind === c).length : changes.length}
+          </button>
+        ))}
+      </div>
+      {rows.slice(0, limit).map(({ source, m, item, kind }) => (
+        <button
+          key={source.id + '|' + m.id}
+          className="choice"
+          onClick={() =>
+            item
+              ? go(item.kind === 'waiting' ? 'waiting' : 'inbox', item.id)
+              : open({ kind: 'messages', source: source.id, message: m.id })
+          }
+        >
+          <Tag tone={item?.urgent ? 'red' : kind === '決定の候補' ? 'teal' : item ? 'blue' : ''}>{kind}</Tag>
+          <span className="fill">
+            <b className="trunc block">{item?.title || m.text}</b>
+            <small>
+              {m.author || '投稿者不明'}　{source.identity.title}　{stamp(source.last_success)} 取得
+            </small>
+          </span>
+          <ArrowRight size={15} />
+        </button>
+      ))}
+      {rows.length > limit && (
+        <button className="link extra" onClick={() => setLimit(limit + 25)}>
+          さらに表示
+        </button>
+      )}
+    </>
+  )
+}
 function Notice() {
+  const [recent, setRecent] = useState(false)
   const { state, today, open, go } = useApp()
   const { w } = state
   const focus = w.items.filter(
@@ -116,39 +200,53 @@ function Notice() {
   const unknown = w.deliveries.filter((d) => d.state === 'unknown')
   return (
     <>
-      {w.last_error && <Warn>{w.last_error}</Warn>}
-      {unknown.length > 0 && (
-        <button className="choice" onClick={() => open({ kind: 'history' })}>
-          <Tag tone="red">要確認</Tag>不明な送信結果 {unknown.length} 件<ArrowRight size={16} />
+      <div className="tabs notice-tabs">
+        <button className={!recent ? 'active' : ''} onClick={() => setRecent(false)}>
+          優先・期限・要確認
         </button>
-      )}
-      {sources.map((s) => (
-        <button className="choice" key={s.id} onClick={() => open({ kind: 'sources', id: s.id })}>
-          <Tag tone="orange">取得状況</Tag>
-          <span className="fill">
-            {s.identity.title}
-            <small>{s.reason}</small>
-          </span>
+        <button className={recent ? 'active' : ''} onClick={() => setRecent(true)}>
+          直近の更新
         </button>
-      ))}
-      {focus.map((i) => (
-        <button
-          className="choice"
-          key={i.id}
-          onClick={() => go(i.kind === 'waiting' ? 'waiting' : 'inbox', i.id)}
-        >
-          <Tag tone="purple">{i.kind === 'waiting' ? '相手待ち' : '優先'}</Tag>
-          {i.title}
-        </button>
-      ))}
-      {dueSoon.map((t) => (
-        <button className="choice" key={t.id} onClick={() => go('tasks', t.id)}>
-          <Tag tone="red">{due(t.due)}</Tag>
-          {t.title}
-        </button>
-      ))}
-      {!(w.last_error || sources.length || unknown.length || focus.length || dueSoon.length) && (
-        <Blank icon={<CheckCircle2 />}>新しいお知らせはありません。</Blank>
+      </div>
+      {recent ? (
+        <RecentChanges />
+      ) : (
+        <>
+          {w.last_error && <Warn>{w.last_error}</Warn>}
+          {unknown.length > 0 && (
+            <button className="choice" onClick={() => open({ kind: 'history' })}>
+              <Tag tone="red">要確認</Tag>不明な送信結果 {unknown.length} 件<ArrowRight size={16} />
+            </button>
+          )}
+          {sources.map((s) => (
+            <button className="choice" key={s.id} onClick={() => open({ kind: 'sources', id: s.id })}>
+              <Tag tone="orange">取得状況</Tag>
+              <span className="fill">
+                {s.identity.title}
+                <small>{s.reason}</small>
+              </span>
+            </button>
+          ))}
+          {focus.map((i) => (
+            <button
+              className="choice"
+              key={i.id}
+              onClick={() => go(i.kind === 'waiting' ? 'waiting' : 'inbox', i.id)}
+            >
+              <Tag tone="purple">{i.kind === 'waiting' ? '相手待ち' : '優先'}</Tag>
+              {i.title}
+            </button>
+          ))}
+          {dueSoon.map((t) => (
+            <button className="choice" key={t.id} onClick={() => go('tasks', t.id)}>
+              <Tag tone="red">{due(t.due)}</Tag>
+              {t.title}
+            </button>
+          ))}
+          {!(w.last_error || sources.length || unknown.length || focus.length || dueSoon.length) && (
+            <Blank icon={<CheckCircle2 />}>新しいお知らせはありません。</Blank>
+          )}
+        </>
       )}
     </>
   )
@@ -175,6 +273,60 @@ function Demo() {
           }}
         >
           {state.demo ? 'サンプルを終了' : 'サンプルを開始'}
+        </Button>
+      </div>
+    </>
+  )
+}
+function Diagnostics({ counts }: { counts: Record<string, number> }) {
+  const { teams, notify } = useApp()
+  const labels: Record<string, string> = {
+    account: 'アカウント欄',
+    tenant: '組織名の欄',
+    title: '会話の見出し',
+    side: '会話一覧の行',
+    pane: 'メッセージ領域',
+    body: '本文の欄',
+    author: '投稿者の欄',
+    time: '発言時刻の欄',
+    editor: '入力欄',
+    composer: '作成領域',
+    send: '送信ボタン',
+    like: 'いいねボタン',
+    recap: '会議のまとめ',
+  }
+  return (
+    <>
+      <p className="faint">
+        Teams の表示中の画面で見つかった要素の数です。本文、氏名、組織名、URL は含まれません。
+      </p>
+      <div className="diagnostics">
+        {Object.entries(labels).map(([k, label]) => (
+          <div className="c between" key={k}>
+            <span>{label}</span>
+            <Tag tone={counts[k] < 0 ? 'red' : counts[k] ? 'teal' : ''}>
+              {counts[k] < 0 ? '設定エラー' : counts[k]}
+            </Tag>
+          </div>
+        ))}
+      </div>
+      <small>
+        未表示の要素は 0 件になります。会話を開いても識別できない場合は「設定」→「データ管理」から
+        teams-selectors.json を確認できます。
+      </small>
+      <div className="modalfoot">
+        <Button
+          onClick={() =>
+            navigator.clipboard
+              .writeText(JSON.stringify(counts, null, 2))
+              .then(() => notify('件数をコピーしました'))
+              .catch(() => notify('件数をコピーできませんでした'))
+          }
+        >
+          件数をコピー
+        </Button>
+        <Button primary onClick={() => teams()}>
+          Teams に戻る
         </Button>
       </div>
     </>
@@ -227,6 +379,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
     settings: '設定',
     sources: '確認する会話',
     inspect: '登録内容の確認',
+    diagnose: 'Teams の画面診断',
     messages: '会話の原文',
     history: '実行履歴',
     search: '検索',
@@ -245,7 +398,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
   const title = d.kind === 'confirm' ? d.title : d.kind === 'task' && d.task ? 'TODO を編集' : titles[d.kind]
   const close = async () => {
     if (busy) return
-    if (d.kind === 'inspect') {
+    if (d.kind === 'inspect' || d.kind === 'diagnose') {
       await teams()
       return
     }
@@ -260,6 +413,8 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
         return <Sources id={d.id} />
       case 'messages':
         return <Messages source={d.source} message={d.message} />
+      case 'diagnose':
+        return <Diagnostics counts={d.counts} />
       case 'inspect':
         return <Inspect info={d.info} />
       case 'history':

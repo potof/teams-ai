@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-const ADAPTER: &str = include_str!("browser/surface.js");
+pub(crate) const ADAPTER: &str = concat!("(", include_str!("browser/surface.js"), ")");
 const DEFAULTS: &str = include_str!("../../config/teams-selectors.json");
 
 pub fn selectors(dir: &Path) -> Result<Value> {
@@ -92,7 +92,7 @@ pub struct Page {
     pub partial: bool,
 }
 impl Page {
-    fn guard(&self) -> Value {
+    pub(crate) fn guard(&self) -> Value {
         Value::Array(
             self.messages
                 .iter()
@@ -193,7 +193,9 @@ impl Driver<'_> {
         args["expected"] = json!(expected);
         // Only serialized data follows the fixed function, inside a single
         // Runtime.evaluate argument. Never interpolate user text as code.
-        let expr = format!("{ADAPTER}({args})");
+        // This predicate is evaluated again in the active document after the
+        // native URL check, in case of navigation during the CDP round trip.
+        let expr = format!("{ADAPTER}(['https://teams.microsoft.com','https://teams.cloud.microsoft'].includes(location.origin))\n({args})");
         self.host.evaluate(&expr)
     }
     fn call(&self, op: &str, expected: Option<&Identity>, args: Value) -> Result<Value> {
@@ -203,6 +205,22 @@ impl Driver<'_> {
         }
         ensure!(v.is_object(), "Teams から応答がありません。");
         Ok(v)
+    }
+    pub fn diagnose(&self) -> Result<Value> {
+        let data = self.call("diagnose", None, json!({}))?;
+        let mut counts = json!({});
+        // Require fixed names and numeric counts even if the document changes.
+        for field in [
+            "account", "tenant", "title", "side", "pane", "body", "author", "time", "editor",
+            "composer", "send", "like", "recap",
+        ] {
+            let value = data["counts"][field]
+                .as_i64()
+                .filter(|v| (-1..=1_000_000).contains(v))
+                .context("画面要素の数を確認できません。")?;
+            counts[field] = json!(value)
+        }
+        Ok(counts)
     }
     pub fn read(&self, id: Option<&Identity>) -> Result<Page> {
         let mut data = self.call("read", id, json!({}))?;

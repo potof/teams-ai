@@ -40,6 +40,7 @@ export interface Message {
   thread: string
 }
 export interface Source {
+  changes: string[]
   id: string
   identity: Identity
   group: string
@@ -47,6 +48,8 @@ export interface Source {
   meeting: boolean
   last_attempt: number
   last_success: number
+  range_start: string
+  range_end: string
   anchor: string
   latest: string
   coverage: string
@@ -82,6 +85,7 @@ export interface Item {
   via: string
   stale: boolean
   draft_edited: boolean
+  like_suggested: boolean
   response: string
   follow_up: string
 }
@@ -128,6 +132,7 @@ export interface Note {
   full_transcript: boolean
 }
 export interface Delivery {
+  pending_text: string
   id: string
   item: string
   source: string
@@ -196,6 +201,7 @@ export type Dialog =
   | { kind: 'sources'; id?: string }
   | { kind: 'messages'; source: string; message?: string }
   | { kind: 'inspect'; info: Inspection }
+  | { kind: 'diagnose'; counts: Record<string, number> }
   | { kind: 'history' | 'search' | 'notice' | 'demo' | 'menu' | 'help' }
   | { kind: 'task'; task?: Task; origin?: string; suggestion?: Suggestion }
   | { kind: 'snooze'; item: Item }

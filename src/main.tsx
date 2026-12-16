@@ -212,7 +212,10 @@ function App() {
           if (data) void importFile(data)
         }}
       />
-      {state.manual ? <TeamsPanel /> : <Shell key={String(state.demo)} route={route} />}
+      <div hidden={state.manual}>
+        <Shell key={String(state.demo)} route={route} />
+      </div>
+      {state.manual && <TeamsPanel />}
       {modal && <Dialogs key={modal.kind} error={error} busy={loading} toast={toast} />}
       {!modal && loading && <div className="loadingline" />}
       {!modal && error ? (

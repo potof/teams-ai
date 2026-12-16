@@ -216,3 +216,157 @@ fn markdown_revisions_and_redacted_state() -> Result<()> {
     assert_eq!(state(&s)["w"]["notes"][0]["revision"], 2);
     Ok(())
 }
+
+#[test]
+fn scheduled_folder_is_idempotent_but_retains_repeated_meeting_dates() -> Result<()> {
+    use std::time::{Duration, SystemTime};
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path().join("transcripts");
+    fs::create_dir_all(&dir)?;
+    let mut w = Workspace::default();
+    w.config.watch_dir = dir.to_string_lossy().to_string();
+    w.config.automatic = true;
+    let mut db = Store::ephemeral()?;
+    db.save(&w, None)?;
+    let ui = Arc::new(Ui::default());
+    let s = Service::new(db, temp.path().into(), ui.clone(), Mode::Lab)?;
+    let raw = include_str!("../../tests/fixtures/meeting.vtt");
+    let put = |name: &str, data: &str| -> Result<()> {
+        let path = dir.join(name);
+        fs::write(&path, data)?;
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)?
+            .set_modified(SystemTime::now() - Duration::from_secs(8))?;
+        Ok(())
+    };
+    put("2025-05-14_0930_開発定例.vtt", raw)?;
+    put("2025-05-21_0930_開発定例.vtt", raw)?;
+    put("~document.docx", "not a document")?;
+    put("outside.txt", "not a meeting")?;
+    let recent = dir.join("recent.vtt");
+    fs::write(&recent, raw)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&recent)?
+        .set_modified(SystemTime::now() + Duration::from_secs(60))?;
+    s.tick()?;
+    let w = &state(&s)["w"];
+    assert_eq!(w["notes"].as_array().unwrap().len(), 2);
+    assert_ne!(w["notes"][0]["started"], w["notes"][1]["started"]);
+    assert_eq!(w["last_error"], "");
+    assert!(w.get("import_hashes").is_none());
+    assert_eq!(s.call(json!({"op":"sync"}))?["notes"], 0);
+    put(
+        "2025-05-14_0930_開発定例.vtt",
+        &raw.replace("金曜日", "来週金曜日"),
+    )?;
+    assert_eq!(s.call(json!({"op":"sync"}))?["notes"], 1);
+    assert_eq!(state(&s)["w"]["notes"][0]["revision"], 2);
+    assert_eq!(ui.count("read"), 0);
+    Ok(())
+}
+#[test]
+fn retention_ages_messages_and_activity_without_dropping_unknowns_or_tasks() {
+    let t = now();
+    let mut w = Workspace::default();
+    let old = t - 93 * DAY;
+    w.sources.push(Source {
+        id: "s".into(),
+        messages: vec![
+            Message {
+                id: "old".into(),
+                seen: t - 31 * DAY,
+                ..Default::default()
+            },
+            Message {
+                id: "current".into(),
+                seen: t,
+                ..Default::default()
+            },
+        ],
+        changes: vec!["old".into(), "current".into()],
+        ..Default::default()
+    });
+    w.items.push(Item {
+        id: "x".into(),
+        source: "s".into(),
+        message: "old".into(),
+        updated: t - 45 * DAY,
+        ..Default::default()
+    });
+    w.items.push(Item {
+        id: "y".into(),
+        source: "s".into(),
+        message: "current".into(),
+        updated: t,
+        status: "held".into(),
+        snooze_until: t - 5,
+        ..Default::default()
+    });
+    w.items.push(Item {
+        id: "z".into(),
+        updated: old,
+        status: "done".into(),
+        ..Default::default()
+    });
+    w.items.push(Item {
+        id: "pending".into(),
+        updated: old,
+        status: "sending".into(),
+        ..Default::default()
+    });
+    w.tasks.push(Task {
+        created: old,
+        ..Default::default()
+    });
+    w.notes.push(Note {
+        created: old,
+        ..Default::default()
+    });
+    w.deliveries.push(Delivery {
+        ts: old,
+        state: "sending".into(),
+        pending_text: "確認用".into(),
+        ..Default::default()
+    });
+    w.deliveries.push(Delivery {
+        ts: old,
+        state: "confirmed".into(),
+        ..Default::default()
+    });
+    w.audit.push(Audit {
+        ts: old,
+        ..Default::default()
+    });
+    w.recover();
+    w.prune(t);
+    assert_eq!(w.items.len(), 3);
+    assert!(w.items[0].stale);
+    assert_eq!(w.items[1].status, "open");
+    assert_eq!(w.items[2].status, "unknown");
+    assert_eq!(w.deliveries.len(), 1);
+    assert_eq!(w.deliveries[0].pending_text, "確認用");
+    assert_eq!(w.sources[0].changes, ["current"]);
+    assert!(w.audit.is_empty());
+    assert_eq!((w.tasks.len(), w.notes.len()), (1, 1));
+}
+
+#[test]
+fn invalid_rules_do_not_lose_unprocessed_requests() -> Result<()> {
+    let (dir, s, h) = service();
+    register(&s, &h)?;
+    h.set("new", "鈴木さん、次の発注もお願いします。");
+    let config = dir.path().join("config/automation.toml");
+    let original = fs::read(&config)?;
+    fs::write(&config, "[invalid")?;
+    assert_eq!(s.call(json!({"op":"sync"}))?["failed"], 1);
+    assert_eq!(state(&s)["w"]["sources"][0]["anchor"], "a");
+    fs::write(&config, original)?;
+    assert_eq!(s.call(json!({"op":"sync"}))?["count"], 1);
+    let view = state(&s);
+    assert_eq!(view["w"]["sources"][0]["changes"], json!(["new"]));
+    assert_eq!(view["w"]["items"][0]["message"], "new");
+    assert_eq!(s.call(json!({"op":"sync"}))?["count"], 0);
+    Ok(())
+}

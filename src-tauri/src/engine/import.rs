@@ -21,6 +21,9 @@ fn extension(filename: &str) -> String {
         .unwrap_or("")
         .to_ascii_lowercase()
 }
+fn occurrence(title: &str, started: &str, bytes: &[u8]) -> String {
+    digest(&("transcript-v1", title, started, hash(bytes)))
+}
 fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
     let f = fs::File::open(path).context("文字起こしファイルを開けません。")?;
     ensure!(
@@ -93,7 +96,7 @@ impl Engine {
             &file.ext,
             &file.data,
         )?;
-        let hash = hash(&file.data);
+        let hash = occurrence(&input.title, &input.started, &file.data);
         let result = self.generate(input, flag(req, "force"))?;
         self.record_import(hash);
         self.import = None;
@@ -129,6 +132,19 @@ impl Engine {
             {
                 continue;
             }
+            // Unchanged files need no disk read on later scans. Only the
+            // digest, never the user's path or the transcript, enters the index.
+            let file_key = digest(&(
+                "watch-v1",
+                path.to_string_lossy(),
+                info.len(),
+                info.modified()?
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default(),
+            ));
+            if self.w.import_hashes.contains(&file_key) {
+                continue;
+            }
             let result = (|| -> Result<bool> {
                 let bytes = read(&path)?;
                 if file.metadata()?.modified()? != info.modified()?
@@ -136,15 +152,17 @@ impl Engine {
                 {
                     return Ok(false);
                 }
-                let hash = hash(&bytes);
-                if self.w.import_hashes.contains(&hash) {
-                    return Ok(false);
-                }
                 let (title, started) = Input::hint(filename);
                 let title = if title.is_empty() { "会議" } else { &title };
+                let hash = occurrence(title, &started, &bytes);
+                if self.w.import_hashes.contains(&hash) {
+                    self.record_import(file_key);
+                    return Ok(false);
+                }
                 let input = Input::new(title, &started, "", &ext, &bytes)?;
                 self.generate(input, false)?;
                 self.record_import(hash);
+                self.record_import(file_key);
                 self.save()?;
                 Ok(true)
             })();
@@ -167,8 +185,9 @@ impl Engine {
         let (started, Download { ext, data }) = self.driver(settings).recap(source)?;
         let data = Zeroizing::new(data);
         let input = Input::new(&source.identity.title, &started, &source.id, &ext, &data)?;
+        let fingerprint = occurrence(&input.title, &started, &data);
         let result = self.generate(input, false)?;
-        self.record_import(hash(&data));
+        self.record_import(fingerprint);
         let source = &mut self.w.sources[i];
         source.last_recap = started.clone();
         source.recap_status = format!(

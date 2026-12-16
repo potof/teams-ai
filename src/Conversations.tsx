@@ -114,6 +114,12 @@ function SourceForm({ s }: { s: Source }) {
         <span>
           {stamp(s.last_success)}　{coverage[s.coverage]}
         </span>
+        <span className="prop">前回の取得範囲</span>
+        <span>
+          {s.range_start && s.range_end
+            ? dateTime(s.range_start) + ' 〜 ' + dateTime(s.range_end)
+            : '日時を特定できません'}
+        </span>
         <span className="prop">保持中の原文</span>
         <span>
           {s.messages.length} 件　前回の新規・更新 {s.count} 件

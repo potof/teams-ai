@@ -312,12 +312,13 @@ export function ItemDetail({
               <div className="c">
                 {target && !target.mine && (
                   <Button
+                    primary={item.like_suggested}
                     title="いいねの宛先を確認"
                     disabled={working || !canPost}
                     onClick={() => prepare({ mode: 'like', id: item.id })}
                   >
                     <ThumbsUp size={15} />
-                    いいね
+                    {item.like_suggested ? 'いいね候補' : 'いいね'}
                   </Button>
                 )}
                 <Button

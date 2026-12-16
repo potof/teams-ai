@@ -61,7 +61,7 @@ const tabs: Record<View, string[]> = {
 }
 
 function TopBar() {
-  const { state, open, run, working } = useApp()
+  const { state, open, run, working, today } = useApp()
   const { w, demo, lab } = state
   const { config } = w
   const active = config.automatic && !w.paused
@@ -114,7 +114,15 @@ function TopBar() {
         <span className="divider" />
         <IconBtn title="お知らせ" className="bell" onClick={() => open({ kind: 'notice' })}>
           <Bell size={18} />
-          {(issue || w.items.some((i) => liveItem(i) && i.urgent)) && <i />}
+          {(issue ||
+            w.items.some(
+              (i) =>
+                liveItem(i) &&
+                (i.urgent ||
+                  (i.kind === 'waiting' &&
+                    (i.response || (i.follow_up && i.follow_up.slice(0, 10) <= today)))),
+            ) ||
+            w.tasks.some((t) => !t.done && t.due && t.due.slice(0, 10) <= today)) && <i />}
         </IconBtn>
         <button
           className="profile c"
@@ -671,6 +679,16 @@ export function TeamsPanel() {
         <span className="divider" />
         <b>{state.lab ? '模擬 Teams' : 'Teams'}</b>
         <span className="fill trunc">{error || '手動操作中・自動確認を停止しています'}</span>
+        <button
+          className="c"
+          disabled={working}
+          onClick={async () => {
+            const counts = await run<Record<string, number>>({ op: 'diagnose' })
+            if (counts) open({ kind: 'diagnose', counts })
+          }}
+        >
+          画面診断
+        </button>
         <Button primary disabled={working} onClick={inspect}>
           <Plus size={17} />
           表示中の会話を登録

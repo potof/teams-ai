@@ -188,6 +188,8 @@ pub struct Source {
     pub meeting: bool,
     pub last_attempt: i64,
     pub last_success: i64,
+    pub range_start: String,
+    pub range_end: String,
     /// A signature or message ID from the last continuous run. Never advance across a gap.
     pub anchor: String,
     pub latest: String,
@@ -199,6 +201,8 @@ pub struct Source {
     pub recap_checked: i64,
     pub messages: Vec<Message>,
     pub observed: Vec<String>,
+    /// IDs of new or edited messages in the most recent successful scan.
+    pub changes: Vec<String>,
 }
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(default)]
@@ -231,6 +235,7 @@ pub struct Item {
     pub via: String,
     pub stale: bool,
     pub draft_edited: bool,
+    pub like_suggested: bool,
     pub response: String,
     pub follow_up: String,
 }
@@ -307,6 +312,8 @@ pub struct Delivery {
     pub source: String,
     pub mode: String,
     pub signature: String,
+    /// Only present while a person may need to reconcile an incomplete send.
+    pub pending_text: String,
     pub state: String,
     pub ts: i64,
     pub reason: String,
@@ -344,6 +351,9 @@ impl Workspace {
         let end = t - self.config.chat_days * DAY;
         for source in &mut self.sources {
             source.messages.retain(|x| x.seen >= end);
+            source
+                .changes
+                .retain(|id| source.messages.iter().any(|m| &m.id == id));
         }
         let keep = t - self.config.summary_days * DAY;
         self.items

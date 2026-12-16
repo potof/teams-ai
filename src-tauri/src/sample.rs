@@ -8,7 +8,22 @@ pub fn seed() -> Result<Workspace> {
     w.last_sync = t - 150;
     for source in &mut w.sources {
         source.last_success = w.last_sync;
+        source.range_start = source
+            .messages
+            .first()
+            .map(|m| m.time.clone())
+            .unwrap_or_default();
+        source.range_end = source
+            .messages
+            .last()
+            .map(|m| m.time.clone())
+            .unwrap_or_default();
         source.count = source.messages.len();
+        source.changes = source
+            .messages
+            .last()
+            .map(|m| vec![m.id.clone()])
+            .unwrap_or_default();
         for message in &mut source.messages {
             message.seen = t;
         }

@@ -79,12 +79,22 @@ fn urgent(r: &Rules, m: &Message) -> bool {
 fn task_text(body: &str) -> String {
     let body = body.split_once("さん、").map(|x| x.1).unwrap_or(body);
     let body = body.trim_end_matches(['？', '。', '?', '！', '!']);
-    let result = body
-        .replace("お願いします", "する")
-        .replace("お願いできますか", "する")
-        .replace("してください", "する")
-        .replace("をお願いする", "を行う")
-        .replace("をお願いします", "を行う");
+    let mut result = body.to_owned();
+    for (suffix, ending) in [
+        ("していただけますか", "する"),
+        ("をお願いできますか", "を行う"),
+        ("をお願いします", "を行う"),
+        ("お願いします", "する"),
+        ("してください", "する"),
+        ("してもらえますか", "する"),
+        ("してほしい", "する"),
+        ("して", "する"),
+    ] {
+        if let Some(stem) = body.strip_suffix(suffix) {
+            result = format!("{stem}{ending}");
+            break;
+        }
+    }
     clean(&result, 100)
 }
 
@@ -107,13 +117,44 @@ fn new_item(s: &Source, m: &Message, kind: &str) -> Item {
 fn local_item(source: &Source, idx: usize, cfg: &Config, rules: &Rules) -> Option<Item> {
     let m = &source.messages[idx];
     let text = &m.text;
-    let asking = contains(text, &rules.request_words) || text.contains(['?', '？']);
+    static REQUEST_END: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(して|してほしい|もらえますか|いただきたい|願います|お願いしたい|お願い)[。！!？?\s]*$").unwrap()
+    });
+    let like_requested = [
+        "いいねで",
+        "いいねを",
+        "いいねお願い",
+        "リアクションで",
+        "👍で",
+    ]
+    .iter()
+    .any(|s| text.contains(s));
+    let asking = contains(text, &rules.request_words)
+        || text.contains(['?', '？'])
+        || REQUEST_END.is_match(text)
+        || like_requested;
     let promise = contains(text, &rules.promise_words);
     let me = cfg.names().iter().any(|w| normalized(text).contains(w));
     let same_thread = |v: &Message| v.thread == m.thread;
     let later = &source.messages[idx + 1..];
-    let answered = later.iter().any(|v| same_thread(v) && v.mine != m.mine);
-    let kind = if m.mine && promise {
+    // A later message in an unrelated discussion is not evidence that
+    // the request has been handled. Only collapse an adjacent hand-off.
+    let next = later.iter().find(|v| same_thread(v));
+    let answered = next.is_some_and(|v| {
+        v.mine != m.mine
+            && (!v.thread.is_empty()
+                || (v.mine && contains(&v.text, &rules.promise_words))
+                || [
+                    "対応しました",
+                    "承知しました",
+                    "回答します",
+                    "確認しました",
+                    "お送りしました",
+                ]
+                .iter()
+                .any(|s| v.text.contains(s)))
+    });
+    let kind = if m.mine && promise && !text.contains(['?', '？']) {
         "promise"
     } else if m.mine && asking && !answered {
         "waiting"
@@ -155,15 +196,22 @@ fn local_item(source: &Source, idx: usize, cfg: &Config, rules: &Rules) -> Optio
         _ => "",
     }
     .into();
-    if kind != "waiting" {
-        let base = chrono::DateTime::parse_from_rfc3339(&m.time)
-            .map(|d| local(d.timestamp()).date_naive())
-            .ok()
-            .or_else(|| NaiveDate::parse_from_str(m.time.get(..10).unwrap_or(""), "%Y-%m-%d").ok());
-        let mut deadline = base.map(|d| due(text, d)).unwrap_or_default();
-        if text.contains("前倒し") || (asking && text.contains("変更")) {
-            deadline.clear();
-        }
+    item.like_suggested = !m.mine && like_requested;
+    if item.like_suggested {
+        item.tag = "いいね候補".into();
+        item.draft.clear();
+    }
+    let base = chrono::DateTime::parse_from_rfc3339(&m.time)
+        .map(|d| local(d.timestamp()).date_naive())
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(m.time.get(..10).unwrap_or(""), "%Y-%m-%d").ok());
+    let mut deadline = base.map(|d| due(text, d)).unwrap_or_default();
+    if text.contains("前倒し") || (asking && text.contains("変更")) {
+        deadline.clear();
+    }
+    if kind == "waiting" {
+        item.follow_up = deadline;
+    } else if !item.like_suggested {
         item.suggestions.push(Suggestion {
             title: task_text(context),
             owner: if kind == "check" {
@@ -195,7 +243,8 @@ pub fn local_items(
 }
 
 const FORMAT: &str = r#"次の形式で出力する。items は対象番号(focus)のうち対応が必要な発言だけ。不要なら空配列。
-{"items":[{"index":0,"kind":"reply","title":"短い件名","summary":"要点と根拠","tag":"依頼","urgent":false,"draft":"返信案","tasks":[{"title":"具体的な作業","owner":"氏名または未定","due":"YYYY-MM-DDTHH:MM または YYYY-MM-DD または空文字"}]}]}
+{"items":[{"index":0,"kind":"reply","title":"短い件名","summary":"要点と根拠","tag":"依頼","urgent":false,"like":false,"draft":"返信案","tasks":[{"title":"具体的な作業","owner":"氏名または未定","due":"YYYY-MM-DDTHH:MM または YYYY-MM-DD または空文字"}]}]}
+受領確認にいいねが適切な場合にだけ like を true にする。like は人への提案であり、実行や承認ではない。
 kind は他者から本人への質問や依頼なら reply、本人の約束なら promise、本人が依頼し返事を待っているなら waiting、担当不明なら check。期限がないときや変更の相談には空文字。時間帯は日本時間。日付の基準は元の発言日時。既存タスクの変更や送信はできない。
 背景が不足し過去の発言の検索が必要な場合だけ、最初の応答として {"search":"短い検索語"} を返してもよい。"#;
 
@@ -209,6 +258,7 @@ struct Finding {
     draft: String,
     tag: String,
     urgent: bool,
+    like: bool,
     tasks: Vec<Suggestion>,
 }
 fn input(n: usize, m: &Message) -> Value {
@@ -302,6 +352,7 @@ pub fn model_items(
                 item.draft = clean(&r.draft, 3000);
             }
             item.urgent = r.urgent || urgent(&p.rules, m);
+            item.like_suggested = valid && r.like && !m.mine;
             item.tag = if valid {
                 clean(&r.tag, 14)
             } else {
@@ -313,6 +364,12 @@ pub fn model_items(
                 .filter(|s| !s.title.trim().is_empty())
                 .take(8)
             {
+                if kind == "waiting" {
+                    if item.follow_up.is_empty() && date_ok(&task.due) {
+                        item.follow_up = task.due;
+                    }
+                    continue;
+                }
                 item.suggestions.push(Suggestion {
                     title: clean(&task.title, 155),
                     owner: clean(&task.owner, 70),
@@ -333,6 +390,56 @@ pub fn model_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn casual_requests_not_lost_when_another_topic_follows() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = Policy::load(dir.path()).unwrap().rules;
+        let cfg = Config {
+            user: "鈴木".into(),
+            ..Default::default()
+        };
+        let s = Source {
+            messages: vec![
+                Message {
+                    id: "1".into(),
+                    time: "2026-12-15T21:45:00Z".into(),
+                    text: "金曜までに見積もりを更新して".into(),
+                    ..Default::default()
+                },
+                Message {
+                    id: "2".into(),
+                    text: "別件ですが企画書が届きました。".into(),
+                    mine: true,
+                    ..Default::default()
+                },
+                Message {
+                    id: "3".into(),
+                    text: "確認後、いいねで教えてください。".into(),
+                    ..Default::default()
+                },
+                Message {
+                    id: "4".into(),
+                    text: "明日の14時に確認できますか？".into(),
+                    time: "2026-12-16T23:30:00Z".into(),
+                    mine: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let list = local_items(
+            &s,
+            &cfg,
+            &rules,
+            &s.messages.iter().map(|m| m.id.clone()).collect(),
+        );
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].suggestions[0].due, "2026-12-18");
+        assert!(list[0].suggestions[0].title.ends_with("更新する"));
+        assert!(list[1].like_suggested);
+        assert!(list[1].suggestions.is_empty());
+        assert_eq!(list[2].follow_up, "2026-12-18T14:00");
+    }
     #[test]
     fn dates() {
         let d = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();

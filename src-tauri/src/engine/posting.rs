@@ -183,6 +183,7 @@ impl Engine {
                 mode: ticket.mode.clone(),
                 state: "sending".into(),
                 signature,
+                pending_text: ticket.text.clone(),
                 ts: now(),
                 reason: String::new(),
             },
@@ -222,6 +223,9 @@ impl Engine {
                 it.draft_edited = true;
             }
         }
+        if state != "unknown" {
+            self.w.deliveries[0].pending_text.clear();
+        }
         self.w.deliveries[0].state = state.into();
         self.w.deliveries[0].reason = reason.clone();
         if self.mode != Mode::Demo && state != "refused" {
@@ -251,6 +255,7 @@ impl Engine {
         let sent = req["sent"]
             .as_bool()
             .context("Teams の履歴を確認してください。")?;
+        d.pending_text.clear();
         d.state = if sent { "verified" } else { "not_sent" }.into();
         d.reason = if sent {
             "本人が反映を確認しました。"

@@ -937,3 +937,28 @@ details summary {
     margin-top: 4px;
   }
 }
+.notice-tabs,
+.change-filter {
+  margin-bottom: 16px;
+}
+.change-filter {
+  margin-top: 12px;
+}
+.change-filter button {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+}
+.change-filter button:hover {
+  border-color: var(--brand);
+}
+.diagnostics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+  margin-block: 16px;
+}
+.diagnostics > div {
+  padding-block: 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}

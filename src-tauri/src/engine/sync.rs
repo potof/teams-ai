@@ -94,18 +94,32 @@ impl Engine {
             coverage: coverage.into(),
             reason: reason.into(),
         };
+        // Inspect has already hidden the child. Keep the manual lock until
+        // ingestion succeeds so the user can correct a failure or go back.
         self.host.show(false)?;
-        self.manual = false;
         let n = self.ingest(idx, scan)?;
+        self.manual = false;
         self.w.log("会話を登録", &format!("新規・更新 {n} 件"), &id);
         Ok(json!({"id":id,"count":n}))
     }
 
     fn ingest(&mut self, i: usize, scan: Scan) -> Result<usize> {
+        // An invalid rules file must never mark unanalysed messages as seen.
+        let policy = Policy::load(&self.config_dir())?;
         let source = &mut self.w.sources[i];
         let t = now();
         source.last_attempt = t;
         source.last_success = t;
+        source.range_start = scan
+            .messages
+            .first()
+            .map(|m| m.time.clone())
+            .unwrap_or_default();
+        source.range_end = scan
+            .messages
+            .last()
+            .map(|m| m.time.clone())
+            .unwrap_or_default();
         source.latest = scan.latest;
         source.anchor = scan.anchor;
         source.coverage = scan.coverage;
@@ -145,6 +159,12 @@ impl Engine {
             .observed
             .drain(..source.observed.len().saturating_sub(MAX_MESSAGES * 3));
         source.count = changed.len();
+        source.changes = source
+            .messages
+            .iter()
+            .filter(|m| changed.contains(&m.id))
+            .map(|m| m.id.clone())
+            .collect();
         for item in self.w.items.iter_mut().filter(|x| x.source == source.id) {
             let Some(idx) = source.messages.iter().position(|m| m.id == item.message) else {
                 item.stale = true;
@@ -161,7 +181,7 @@ impl Engine {
             }
         }
         if !changed.is_empty() {
-            self.findings(i, &changed, false)?;
+            self.findings(i, &changed, false, &policy);
         }
         Ok(changed.len())
     }
@@ -179,12 +199,12 @@ impl Engine {
             .map(|m| m.id.clone())
             .collect::<HashSet<_>>();
         ensure!(!ids.is_empty(), "保持期間内のメッセージがありません。");
-        let count = self.findings(i, &ids, true)?;
+        let policy = Policy::load(&self.config_dir())?;
+        let count = self.findings(i, &ids, true, &policy);
         self.w.log("会話を再解析", &format!("候補 {count} 件"), id);
         Ok(json!({"count":count}))
     }
-    fn findings(&mut self, i: usize, ids: &HashSet<String>, force: bool) -> Result<usize> {
-        let policy = Policy::load(&self.config_dir())?;
+    fn findings(&mut self, i: usize, ids: &HashSet<String>, force: bool, policy: &Policy) -> usize {
         let source = &self.w.sources[i];
         let cfg = &self.w.config;
         let model_result = if cfg.use_ai {
@@ -192,7 +212,7 @@ impl Engine {
                 analysis::model_items(
                     source,
                     cfg,
-                    &policy,
+                    policy,
                     ids,
                     &model.context("AI が未設定です。")?,
                 )
@@ -218,14 +238,20 @@ impl Engine {
         let source = &self.w.sources[i];
         let count = found.len();
         for mut next in found {
-            if next.kind == "waiting" {
-                next.author = source
-                    .messages
-                    .iter()
-                    .rev()
-                    .find(|m| !m.mine)
-                    .map(|m| m.author.clone())
-                    .unwrap_or_else(|| source.identity.title.clone());
+            if let Some(idx) = source.messages.iter().position(|m| m.id == next.message) {
+                let current = &source.messages[idx];
+                if matches!(next.kind.as_str(), "reply" | "waiting" | "check") {
+                    if let Some(m) = source.messages[idx + 1..]
+                        .iter()
+                        .find(|m| m.thread == current.thread && m.mine != current.mine)
+                    {
+                        next.response = m.id.clone();
+                    }
+                }
+                if next.kind == "waiting" {
+                    // A speaker in a group is not necessarily the recipient.
+                    next.author = source.identity.title.clone();
+                }
             }
             if let Some(old) = self.w.items.iter_mut().find(|it| {
                 it.source == next.source
@@ -250,7 +276,7 @@ impl Engine {
                 self.w.items.insert(0, next)
             }
         }
-        Ok(count)
+        count
     }
     pub(super) fn sync(&mut self, id: &str, recap: bool) -> Result<Value> {
         ensure!(
@@ -324,6 +350,7 @@ impl Engine {
                     s.coverage = "error".into();
                     s.reason = e.to_string();
                     s.count = 0;
+                    s.changes.clear();
                     if first_error.is_empty() {
                         first_error = s.reason.clone();
                     }
