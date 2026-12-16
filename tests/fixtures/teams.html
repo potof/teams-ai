@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>Offline test fixture</title>
+<style>body{font-family:sans-serif}button{padding:5px}main{padding:12px}article{margin:8px}time,article span{margin-right:10px}[contenteditable]{padding:8px;min-height:24px;border:1px solid #ddd}</style>
+<header><button data-tid="me-control-avatar-trigger" aria-label="鈴木 遥, 連絡可能">鈴木 遥</button>
+<span data-tid="current-tenant-name">テスト株式会社</span></header>
+<nav>
+<button data-tid="chat-list-item" data-chat-id="19:fixture@thread" aria-selected="true"><b data-tid="chat-list-item-title">開発定例</b></button>
+<button data-tid="chat-list-item" data-chat-id="19:other@thread" aria-selected="false"><b data-tid="chat-list-item-title">企画チーム</b></button>
+</nav>
+<main data-tid="chat-pane">
+<h2 data-tid="chat-header-title">開発定例</h2>
+<button role="tab" id="chat">チャット</button><button role="tab" id="recap">まとめ</button>
+<section id="discussion">
+<div data-tid="message-pane-list-runway" role="log"></div>
+<div data-tid="compose-box"><div data-tid="ckeditor" role="textbox" contenteditable="true"></div>
+<button data-tid="newMessageCommands-send" aria-label="送信">送信</button></div>
+</section>
+<section data-tid="meeting-recap" id="notes" hidden>
+<time datetime="2025-05-14T00:30:00Z">2025年5月14日 09:30</time>
+<button data-tid="transcript-download" id="download">トランスクリプトをダウンロード</button>
+<button id="format" hidden>WebVTT (.vtt)</button>
+</section>
+</main>
+<script>
+const list=document.querySelector('[role=log]'), editor=document.querySelector('[contenteditable]'), find=id=>document.getElementById(id)
+window.sent=[]
+window.received=[]
+window.fakeDownload=false
+window.addMessage=(name,text,mine=false)=>{
+ const i=window.received.push(text)
+ const article=document.createElement('article')
+ article.dataset.tid='chat-pane-message'
+ article.dataset.messageId='message-'+i
+ article.dataset.isOwnMessage=String(mine)
+ article.innerHTML='<span data-tid="message-author-name"></span><time></time><div data-tid="messageBodyContent"></div><button aria-pressed="false" data-tid="reaction-like" aria-label="いいね">Like</button>'
+ article.querySelector('span').textContent=name
+ const time=article.querySelector('time')
+ time.dateTime='2025-05-14T10:'+String(i%60).padStart(2,'0')+':00+09:00'
+ time.textContent=time.dateTime.slice(11,16)
+ article.querySelector('div').textContent=text
+ const b=article.querySelector('button')
+ b.onclick=()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))
+ list.append(article)
+}
+addMessage('田中 健','資料はこちらです。')
+addMessage('鈴木 遥','ありがとうございます。',true)
+addMessage('佐藤 美咲','鈴木さん、木曜日の17時までに移行計画を共有してください。')
+document.querySelector('[aria-label=送信]').onclick=()=>{
+ const body=editor.innerText.trim()
+ window.sent.push(body)
+ if(!window.dropResult)addMessage('鈴木 遥',body,true)
+ editor.replaceChildren()
+}
+const chats=[...document.querySelectorAll('nav button')]
+const fragments=chats.map(()=>new DocumentFragment)
+let active=0
+chats.forEach((button,n)=>button.onclick=()=>{
+ if(n===active)return
+ fragments[active].append(...list.children)
+ chats[active].setAttribute('aria-selected','false')
+ button.setAttribute('aria-selected','true')
+ document.querySelector('h2').textContent=button.innerText
+ active=n
+ list.append(fragments[n])
+ if(!list.children.length)addMessage('高橋 葵','新しい企画書をご確認いただけますか？')
+})
+find('recap').onclick=()=>{find('discussion').hidden=true;find('notes').hidden=false}
+find('chat').onclick=()=>{find('discussion').hidden=false;find('notes').hidden=true}
+find('download').onclick=()=>find('format').hidden=false
+find('format').onclick=()=>window.fakeDownload=true
+</script>
+</html>

@@ -1,0 +1,38 @@
+{
+  "name": "teams-assist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run typecheck && vite build",
+    "lint": "npm run typecheck",
+    "tauri": "tauri",
+    "desktop": "tauri build --features desktop --no-bundle",
+    "test": "npm run test:core && npm run test:ui",
+    "test:core": "cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features",
+    "test:ui": "playwright test",
+    "lab": "node tools/lab.mjs",
+    "build:lab": "cargo build --manifest-path src-tauri/Cargo.toml --bin assist-lab --locked --no-default-features --features lab",
+    "prelab": "npm run build:lab",
+    "pretest:ui": "npm run build:lab"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9",
+    "lucide-react": "^1.0",
+    "react": "^19.2",
+    "react-dom": "^19.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58",
+    "@tauri-apps/cli": "^2.10",
+    "@types/node": "^24.0",
+    "@types/react": "^19.2",
+    "@types/react-dom": "^19.2",
+    "@vitejs/plugin-react": "^6.0",
+    "prettier": "^3.7",
+    "typescript": "~5.9.3",
+    "vite": "^8.1"
+  }
+}
