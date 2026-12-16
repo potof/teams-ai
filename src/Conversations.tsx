@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, ArrowRight, FileText, MessagesSquare, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import {
   type Inspection,
+  type Workspace,
   type Source,
   useApp,
   sourceOf,
@@ -11,6 +12,7 @@ import {
   norm,
   dateTime,
 } from './domain'
+import { FromMessage } from './TaskActions'
 import { Button, Field, Msg, Tag, Toggle, Warn, Blank } from './ui'
 export function Inspect({ info }: { info: Inspection }) {
   const { state, run, go, notify, teams, working } = useApp()
@@ -266,7 +268,7 @@ export function Sources({ id }: { id?: string }) {
 }
 
 export function Messages({ source, message }: { source: string; message?: string }) {
-  const { state, run, open, teams } = useApp()
+  const { state, teams } = useApp()
   const s = sourceOf(state.w, source)
   const [query, change] = useState('')
   useEffect(() => {
@@ -293,26 +295,7 @@ export function Messages({ source, message }: { source: string; message?: string
             m={m}
             focus={m.id === message}
             actions={
-              <button
-                className="link"
-                onClick={async () => {
-                  const res = await run<{ id: string }>({ op: 'pin', id: s.id, message: m.id })
-                  if (res)
-                    open({
-                      kind: 'task',
-                      origin: res.id,
-                      suggestion: {
-                        title: m.text.slice(0, 100),
-                        owner: state.w.config.user,
-                        due: '',
-                        evidence: m.id,
-                      },
-                    })
-                }}
-              >
-                <Plus size={14} />
-                TODO に追加
-              </button>
+              <FromMessage source={s} message={m} back={{ kind: 'messages', source: s.id, message: m.id }} />
             }
           />
         ))}
@@ -320,68 +303,203 @@ export function Messages({ source, message }: { source: string; message?: string
     </>
   )
 }
+const kinds = ['すべて', '要返信', 'TODO', '相手待ち', '議事録', '原文'] as const
+type ResultKind = Exclude<(typeof kinds)[number], 'すべて'>
+interface Hit {
+  type: ResultKind
+  id: string
+  source?: string
+  title: string
+  info: string
+  index: string
+  when: number
+}
+function searchIndex(w: Workspace) {
+  const rows: Hit[] = []
+  const sources = new Map(w.sources.map((s) => [s.id, s]))
+  const add = (
+    type: ResultKind,
+    id: string,
+    when: number,
+    title: string,
+    info: string,
+    content: string[],
+    source?: string,
+  ) => {
+    // Field separators prevent false matches spanning two unrelated fields.
+    rows.push({ type, id, when, title, info, index: [title, info, ...content].map(norm).join('\n'), source })
+  }
+  for (const i of w.items) {
+    const s = sources.get(i.source)
+    add(
+      i.kind === 'waiting' ? '相手待ち' : '要返信',
+      i.id,
+      i.updated,
+      i.title,
+      [i.author, s?.identity.title, i.summary].filter(Boolean).join('　'),
+      [i.draft, i.tag, s?.group || ''],
+    )
+  }
+  for (const t of w.tasks)
+    add(
+      'TODO',
+      t.id,
+      t.updated,
+      t.title,
+      [t.done ? '完了' : '進行中', t.group, t.requester, t.due && dateTime(t.due), t.memo]
+        .filter(Boolean)
+        .join('　'),
+      [t.due, ...t.steps.map((s) => s.title)],
+    )
+  for (const n of w.notes) {
+    const s = sources.get(n.source)
+    add(
+      '議事録',
+      n.id,
+      n.created,
+      n.title + (n.revision > 1 ? ' ・第' + n.revision + '版' : ''),
+      dateTime(n.started) + '　' + (n.edited ? '手動編集' : n.summary),
+      [s?.group || '', n.started, n.markdown, ...n.cues.map((c) => c.speaker + ' ' + c.text)],
+    )
+  }
+  for (const s of w.sources)
+    for (const m of s.messages) {
+      add(
+        '原文',
+        m.id,
+        m.changed || m.seen,
+        m.text,
+        [s.identity.title, m.author, dateTime(m.time)].join('　'),
+        [s.group, m.time],
+        s.id,
+      )
+    }
+  return rows.sort((a, b) => b.when - a.when)
+}
 export function SearchDialog() {
-  const { state, go, open } = useApp()
-  const [q, set] = useState('')
-  const { w } = state
-  const has = (...xs: string[]) => norm(xs.join(' ')).includes(norm(q))
-  const results = [
-    ...w.items
-      .filter((i) => has(i.title, i.author, i.summary, i.draft))
-      .map((i) => ({
-        type: i.kind === 'waiting' ? '相手待ち' : '要返信',
-        label: i.title,
-        sub: i.author + '　' + i.summary,
-        click: () => go(i.kind === 'waiting' ? 'waiting' : 'inbox', i.id),
-      })),
-    ...w.tasks
-      .filter((t) => has(t.title, t.requester, t.group, t.memo, ...t.steps.map((s) => s.title)))
-      .map((t) => ({
-        type: 'TODO',
-        label: t.title,
-        sub: t.requester + '　' + t.memo,
-        click: () => go('tasks', t.id),
-      })),
-    ...w.notes
-      .filter((n) => has(n.title, n.markdown, ...n.cues.map((c) => c.text)))
-      .map((n) => ({
-        type: '議事録',
-        label: n.title,
-        sub: dateTime(n.started) + '　' + n.summary,
-        click: () => go('notes', n.id),
-      })),
-    ...w.sources.flatMap((s) =>
-      s.messages
-        .filter((m) => has(s.identity.title, s.group, m.author, m.text))
-        .map((m) => ({
-          type: '原文',
-          label: m.text,
-          sub: s.identity.title + '　' + m.author + '　' + dateTime(m.time),
-          click: () => open({ kind: 'messages', source: s.id, message: m.id }),
-        })),
-    ),
-  ]
+  const {
+    state: { w },
+    go,
+    open,
+  } = useApp()
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<(typeof kinds)[number]>('すべて')
+  const [limit, more] = useState(50)
+  const [active, select] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const index = useMemo(() => searchIndex(w), [w])
+  const matches = useMemo(() => {
+    const terms = query.trim().split(/\s+/).map(norm).filter(Boolean)
+    return terms.length ? index.filter((r) => terms.every((word) => r.index.includes(word))) : index
+  }, [index, query])
+  const counts = useMemo(
+    () =>
+      kinds.map((k) => (k === 'すべて' ? matches.length : matches.filter((row) => row.type === k).length)),
+    [matches],
+  )
+  const rows = kind === 'すべて' ? matches : matches.filter((r) => r.type === kind)
+  const visible = rows.slice(0, limit)
+  const current = Math.min(active, visible.length - 1)
+  function visit(r: Hit) {
+    if (r.type === '原文' && r.source) open({ kind: 'messages', source: r.source, message: r.id })
+    else
+      go(
+        r.type === 'TODO'
+          ? 'tasks'
+          : r.type === '議事録'
+            ? 'notes'
+            : r.type === '相手待ち'
+              ? 'waiting'
+              : 'inbox',
+        r.id,
+      )
+  }
+  function reset() {
+    select(0)
+    more(50)
+    if (list.current) list.current.scrollTop = 0
+  }
   return (
     <>
       <input
+        ref={input}
         id="searchtext"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="search-results"
+        aria-expanded={visible.length > 0}
+        aria-activedescendant={current < 0 ? undefined : 'hit-' + current}
+        aria-label="発言者、会話名、キーワード"
         autoFocus
-        placeholder="発言者、会話名、キーワード"
-        value={q}
-        onChange={(e) => set(e.target.value)}
+        placeholder="例　佐藤 移行計画"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          reset()
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229 || !visible.length) return
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            visit(visible[current])
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            const next = Math.max(0, Math.min(current + (e.key === 'ArrowDown' ? 1 : -1), rows.length - 1))
+            if (next >= limit) more(limit + 50)
+            select(next)
+            requestAnimationFrame(() =>
+              document.getElementById('hit-' + next)?.scrollIntoView({ block: 'nearest' }),
+            )
+          }
+        }}
       />
-      <p className="faint extra">
-        端末内の取得済みデータ　{results.length} 件{results.length > 100 ? '（先頭100件）' : ''}
-      </p>
-      {results.slice(0, 100).map((r, i) => (
-        <button className="choice" key={i} onClick={r.click}>
-          <Tag tone="purple">{r.type}</Tag>
-          <span className="fill">
-            <b className="trunc block">{r.label}</b>
-            <small className="trunc">{r.sub}</small>
-          </span>
+      <div className="search-types c wrap">
+        {kinds.map((k, i) => (
+          <button
+            key={k}
+            className={'tag ' + (k === kind ? 'purple' : '')}
+            aria-pressed={k === kind}
+            onClick={() => {
+              setKind(k)
+              reset()
+              input.current?.focus()
+            }}
+          >
+            {k}　{counts[i]}
+          </button>
+        ))}
+      </div>
+      <div className="search-count c between wrap">
+        <span role="status">端末内の取得済みデータ　{rows.length} 件</span>
+        <span>↑ ↓ で選択　Enter で開く</span>
+      </div>
+      <div id="search-results" ref={list} role="listbox" aria-label="検索結果">
+        {visible.map((r, i) => (
+          <button
+            id={'hit-' + i}
+            key={r.type + '-' + r.source + '-' + r.id}
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === current}
+            className="choice"
+            onClick={() => visit(r)}
+          >
+            <Tag tone={r.type === 'TODO' ? 'teal' : r.type === '原文' ? 'blue' : 'purple'}>{r.type}</Tag>
+            <span className="fill">
+              <b className="trunc block">{r.title}</b>
+              <small className="trunc">{r.info}</small>
+            </span>
+            {i === current && <ArrowRight size={15} />}
+          </button>
+        ))}
+      </div>
+      {!rows.length && <Blank>一致する項目がありません。キーワードや種類を変えてください。</Blank>}
+      {rows.length > limit && (
+        <button className="link extra" onClick={() => more(limit + 50)}>
+          さらに表示（残り {rows.length - limit} 件）
         </button>
-      ))}
+      )}
     </>
   )
 }

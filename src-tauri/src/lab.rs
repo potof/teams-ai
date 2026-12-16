@@ -62,7 +62,11 @@ fn main() -> Result<()> {
         Store::ephemeral()?,
         temp.path().to_owned(),
         Arc::new(Fixture),
-        Mode::Lab,
+        if std::env::args().any(|a| a == "--check-teams") {
+            Mode::Check
+        } else {
+            Mode::Lab
+        },
     )?;
     output(json!({"event":"ready"}))?;
     while let Some(req) = receive()? {

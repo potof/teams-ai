@@ -31,7 +31,7 @@ import {
   due,
   messageOf,
   mine,
-  norm,
+  accepted,
   now,
   sourceIssue,
   sourceOf,
@@ -215,7 +215,7 @@ export function ItemDetail({
             </button>
           ))}
           {item.suggestions
-            .filter((s) => !related.some((t) => norm(t.title) === norm(s.title)))
+            .filter((s) => !related.some((t) => accepted(t, item.id, s.title)))
             .map((s, i) => (
               <button
                 key={i}
@@ -277,7 +277,13 @@ export function ItemDetail({
               </h3>
               <div className="c">
                 {text !== item.draft ? (
-                  <button className="link" disabled={working} onClick={saveDraft}>
+                  <button
+                    className="link"
+                    disabled={working}
+                    aria-keyshortcuts="Control+s"
+                    title="Ctrl + S"
+                    onClick={saveDraft}
+                  >
                     <Save size={14} />
                     下書きを保存
                   </button>
@@ -294,6 +300,12 @@ export function ItemDetail({
               rows={2}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault()
+                  if (!working && item.draft !== text) void saveDraft()
+                }
+              }}
             />
             <div className="c between tools">
               <div className="c">
@@ -493,7 +505,11 @@ export function TaskDetail({ task: t }: { task: Task }) {
                   title={it.title}
                   hint={'会話　' + it.author + '　' + (sourceOf(w, it.source)?.identity.title || '')}
                   icon={<MessageSquareText size={18} />}
-                  click={() => go(it.kind === 'waiting' ? 'waiting' : 'inbox', id)}
+                  click={() =>
+                    it.via === 'manual' && !it.stale
+                      ? open({ kind: 'messages', source: it.source, message: it.message })
+                      : go(it.kind === 'waiting' ? 'waiting' : 'inbox', id)
+                  }
                 />
               )
             if (n)
@@ -505,7 +521,7 @@ export function TaskDetail({ task: t }: { task: Task }) {
                     '議事録　' +
                     dateTime(n.started) +
                     '　' +
-                    (n.actions.find((a) => norm(a.title) === norm(t.title))?.evidence || '')
+                    (n.actions.find((a) => accepted(t, n.id, a.title))?.evidence || '')
                   }
                   icon={<FileText size={18} />}
                   click={() => go('notes', id)}
@@ -672,7 +688,7 @@ export function NoteDetail({ note: n }: { note: Note }) {
             </h3>
             {n.actions.map((a, i) => {
               const own = mine(w.config, a.owner)
-              const t = w.tasks.find((t) => t.origins.includes(n.id) && norm(t.title) === norm(a.title))
+              const t = w.tasks.find((t) => accepted(t, n.id, a.title))
               return (
                 <div className="box" key={i}>
                   <div className="between c">

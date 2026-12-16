@@ -34,9 +34,24 @@ function teamsSurface(allowed) {
       return true
     }
     if (op === 'loaded') return { ready: !!first(s.account) && !!(first(s.side) || first(s.title)) }
-    if (op === 'diagnose') {
-      // Count matches only. No names, DOM text, IDs, URLs or screenshots.
-      const counts = {}
+    // Diagnosis runs the same extraction as a normal read, inside this
+    // document only. Every diagnostic exit returns fixed numeric counters.
+    const counts =
+      op === 'diagnose'
+        ? {
+            accountKnown: 0,
+            titleKnown: 0,
+            keyKnown: 0,
+            conflict: 0,
+            messages: 0,
+            authors: 0,
+            timestamps: 0,
+            stable: 0,
+            partial: 0,
+            end: 0,
+          }
+        : null
+    if (counts) {
       for (const name of [
         'account',
         'tenant',
@@ -58,7 +73,7 @@ function teamsSurface(allowed) {
           counts[name] = -1
         }
       }
-      return { counts }
+      if (Object.values(counts).includes(-1)) return { counts }
     }
     const titleEl = one(find(s.title).filter((e) => !e.closest(s.side) && !find(s.title, e).length))
     const title = (textOf(titleEl) || label(titleEl)).split('\n')[0].trim().slice(0, 180)
@@ -157,6 +172,13 @@ function teamsSurface(allowed) {
         ? { ok: true }
         : { error: 'noFormat' }
     }
+    if (counts) {
+      counts.accountKnown = Number(!!account)
+      counts.titleKnown = Number(!!title)
+      counts.keyKnown = Number(!!key)
+      counts.conflict = Number(conflict)
+      if (!title || !pane) return { counts }
+    }
     if (!title || !pane) return { error: 'notReady' }
     if (expected && !match) return { error: 'wrongChat' }
     if (op === 'recap') {
@@ -223,7 +245,7 @@ function teamsSurface(allowed) {
       byId.set(id, row)
       messages.push({ id, author: author.slice(0, 120), mine, time, text: content, stable, thread })
     }
-    if (!messages.length) return { error: 'noMessages' }
+    if (!messages.length) return counts ? { counts } : { error: 'noMessages' }
     let scroller = pane
     while (scroller && scroller !== document.body) {
       if (
@@ -237,6 +259,15 @@ function teamsSurface(allowed) {
     const end = !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 12
     const start = !scroller || scroller.scrollTop <= 12
     const page = { identity, messages, start, end, partial: partial || bodies.length > 120 }
+    if (counts) {
+      counts.messages = messages.length
+      counts.authors = messages.filter((m) => m.author).length
+      counts.timestamps = messages.filter((m) => m.time).length
+      counts.stable = messages.filter((m) => m.stable).length
+      counts.partial = Number(page.partial)
+      counts.end = Number(end)
+      return { counts }
+    }
     if (op === 'read') return { page }
     if (!match) return { error: 'wrongChat' }
     if (op === 'bottom' || op === 'older') {

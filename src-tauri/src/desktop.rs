@@ -17,7 +17,8 @@ use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{NewWindowResponse, WebviewBuilder},
-    AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, EventTarget, Manager, Webview, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent, Wry,
 };
 
 fn local_ui(url: &url::Url) -> bool {
@@ -47,8 +48,14 @@ fn show_main(app: &AppHandle) {
         let _ = window.set_focus();
     }
 }
+fn open_view(app: &AppHandle, target: &str) -> tauri::Result<()> {
+    app.emit_to(EventTarget::webview("main"), "assist-open", target)
+}
 fn tray(app: &AppHandle) -> Result<()> {
     let open = MenuItem::with_id(app, "show", "Teams Assist を開く", true, None::<&str>)?;
+    let today = MenuItem::with_id(app, "today", "今日を開く", true, None::<&str>)?;
+    let review = MenuItem::with_id(app, "review", "未確認の発言を見る", true, None::<&str>)?;
+    let task = MenuItem::with_id(app, "task", "TODO を追加", true, None::<&str>)?;
     let pause = MenuItem::with_id(
         app,
         "pause",
@@ -57,7 +64,7 @@ fn tray(app: &AppHandle) -> Result<()> {
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "exit", "終了", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &pause, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &today, &review, &task, &pause, &quit])?;
     TrayIconBuilder::with_id("assist")
         .icon(
             app.default_window_icon()
@@ -69,6 +76,10 @@ fn tray(app: &AppHandle) -> Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main(app),
+            target @ ("today" | "review" | "task") => {
+                show_main(app);
+                let _ = open_view(app, target);
+            }
             "pause" => {
                 let service = app.state::<Service>().inner().clone();
                 thread::spawn(move || {
@@ -143,6 +154,8 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
     }
     ensure!(ready, "viewer initialization");
     check::sample(&ui)?;
+    open_view(app, "review")?;
+    check::shortcut(&ui)?;
     let window = app.get_window("main").context("window")?;
     let r = native::bounds(app)?;
     let child = window.add_child(
@@ -170,7 +183,7 @@ fn diagnostic_report(handle: &AppHandle, root: &Path) {
         Ok(()) => json!({
             "result":"ok", "dpapi":true, "sqlite":true, "markdown":true,
             "viewer_ipc":true, "child_webview2":true, "hidden_cdp":true,
-            "sample_viewer":true, "fixture_draft":true,
+            "sample_viewer":true,"today_view":true,"tray_shortcut":true,"fixture_read_test":true, "fixture_draft":true,
             "fixture_block_on_change":true, "fixture_reply":true
         }),
         Err(e) => json!({"result":"failed","stage":e.to_string()}),
@@ -193,13 +206,16 @@ fn background(handle: AppHandle, service: Service) {
     }
 }
 
-fn setup(app: &mut tauri::App, diag: bool, in_tray: bool) -> Result<()> {
+fn setup(app: &mut tauri::App, diag: bool, in_tray: bool, check_root: Option<&Path>) -> Result<()> {
+    let check = check_root.is_some();
     let temp = if diag {
         Some(tempfile::tempdir()?)
     } else {
         None
     };
-    let root = if let Some(dir) = &temp {
+    let root = if let Some(path) = check_root {
+        path.to_owned()
+    } else if let Some(dir) = &temp {
         dir.path().to_path_buf()
     } else {
         app.path().app_local_data_dir()?
@@ -209,12 +225,16 @@ fn setup(app: &mut tauri::App, diag: bool, in_tray: bool) -> Result<()> {
         self_test_disk(&root)?;
     }
     let handle = app.handle().clone();
-    let host = Arc::new(Native::new(handle.clone(), root.clone()));
+    let host = Arc::new(Native::new(handle.clone(), root.clone(), check));
     let service = Service::new(
-        Store::windows(&root.join("assist.sqlite"))?,
+        if check {
+            Store::ephemeral()?
+        } else {
+            Store::windows(&root.join("assist.sqlite"))?
+        },
         root.clone(),
         host,
-        Mode::Desktop,
+        if check { Mode::Check } else { Mode::Desktop },
     )?;
     app.manage(service.clone());
     let config = &app.config().app.windows[0];
@@ -229,6 +249,9 @@ fn setup(app: &mut tauri::App, diag: bool, in_tray: bool) -> Result<()> {
             let _temp = temp;
             diagnostic_report(&handle, &root);
         });
+    } else if check {
+        ui.set_title("Teams Assist  ·  読み取りテスト専用")?;
+        let _ = ui.set_focus();
     } else {
         // Some managed Windows shells disable tray icons. Never leave an
         // invisible instance the user cannot open or quit.
@@ -247,14 +270,26 @@ fn setup(app: &mut tauri::App, diag: bool, in_tray: bool) -> Result<()> {
 
 fn start() -> Result<()> {
     let diag = std::env::args().any(|arg| arg == "--self-test");
-    let in_tray = std::env::args().any(|arg| arg == "--tray");
+    // An offline self-test always takes precedence over a live test option.
+    let check = !diag && std::env::args().any(|arg| arg == "--check-teams");
+    let temp = if check {
+        Some(
+            tempfile::Builder::new()
+                .prefix("teams-assist-check-")
+                .tempdir()?,
+        )
+    } else {
+        None
+    };
+    let check_root = temp.as_ref().map(|d| d.path().to_owned());
+    let in_tray = !check && std::env::args().any(|arg| arg == "--tray");
     let mut builder = tauri::Builder::default();
-    if !diag {
+    if !diag && !check {
         builder = builder.plugin(tauri_plugin_single_instance::init(|handle, _, _| {
             show_main(handle)
         }));
     }
-    builder
+    let builder = builder
         .invoke_handler(tauri::generate_handler![assist])
         .on_window_event(move |window, event| {
             if window.label() != "main" {
@@ -262,6 +297,11 @@ fn start() -> Result<()> {
             }
             let app = window.app_handle();
             match event {
+                WindowEvent::CloseRequested { .. } if check => {
+                    if let Some(popup) = app.get_webview_window("sign-in") {
+                        let _ = popup.close();
+                    }
+                }
                 WindowEvent::CloseRequested { api, .. }
                     if !diag && app.tray_by_id("assist").is_some() =>
                 {
@@ -276,8 +316,16 @@ fn start() -> Result<()> {
                 _ => {}
             }
         })
-        .setup(move |app| Ok(setup(app, diag, in_tray)?))
-        .run(tauri::generate_context!())?;
+        .setup(move |app| Ok(setup(app, diag, in_tray, check_root.as_deref())?));
+    let context = tauri::generate_context!();
+    if check {
+        // Let WebView2 release the temporary InPrivate profile before the
+        // TempDir guard is dropped. No tray, scheduler or primary vault.
+        builder.build(context)?.run_return(|_, _| {});
+        drop(temp);
+    } else {
+        builder.run(context)?;
+    }
     Ok(())
 }
 

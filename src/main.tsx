@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { isTauri } from '@tauri-apps/api/core'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { CheckCircle2, AlertCircle, LoaderCircle } from 'lucide-react'
 import {
   AppContext,
@@ -15,12 +17,15 @@ import {
   type Workspace,
   now,
   jst,
+  views,
 } from './domain'
+import { ReadTest } from './ReadTest'
 import { Shell, TeamsPanel } from './Shell'
 import { Dialogs } from './Dialogs'
 import { Button } from './ui'
 import './style.css'
 import './app.css'
+import './today.css'
 
 function textOf(error: unknown) {
   return error instanceof Error ? error.message : String(error)
@@ -38,6 +43,7 @@ function App() {
   const [modal, setModal] = useState<Dialog | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const undo = useRef<(() => void) | undefined>(undefined)
   const [route, setRoute] = useState<{ view: View; id?: string; tab: number; key: number }>({
     view: 'inbox',
     tab: 0,
@@ -48,10 +54,11 @@ function App() {
   const latest = useRef<State | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
-  const notify = useCallback((s: string) => {
+  const notify = useCallback((s: string, action?: () => void) => {
+    undo.current = action
     setToast(s)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setToast(''), 4300)
+    timer.current = window.setTimeout(() => setToast(''), action ? 9000 : 4300)
   }, [])
   const open = useCallback((d: Dialog | null) => {
     setError('')
@@ -65,6 +72,22 @@ function App() {
     },
     [open],
   )
+  const shortcut = useEffectEvent((target: string) => {
+    // Raising the window should never discard an in-progress approval or a form.
+    if (!state || modal || state.manual || state.check || busy.current) return
+    if (target === 'today') go('today')
+    if (target === 'review') open({ kind: 'notice', recent: true })
+    if (target === 'task') open({ kind: 'task' })
+  })
+  useEffect(() => {
+    if (!isTauri()) return
+    const stop = getCurrentWebview()
+      .listen<string>('assist-open', (event) => shortcut(event.payload))
+      .catch(() => undefined)
+    return () => {
+      void stop.then((fn) => fn?.())
+    }
+  }, [])
   const refresh = useCallback(async () => {
     const s = await request<State | { unchanged: true; busy: boolean }>({
       op: 'state',
@@ -75,6 +98,12 @@ function App() {
       return
     }
     if (latest.current && latest.current.epoch > s.epoch) return
+    if (
+      !latest.current &&
+      s.w.config.start_today &&
+      (s.w.sources.length || s.w.items.length || s.w.notes.length || s.w.tasks.length)
+    )
+      setRoute({ view: 'today', tab: 0, key: 0 })
     latest.current = s
     setState(s)
     document.documentElement.dataset.assistReady = 'yes'
@@ -90,14 +119,35 @@ function App() {
   }, [refresh])
   useEffect(() => {
     const keyboard = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !latest.current?.manual && !modal) {
+      if (
+        !latest.current ||
+        latest.current.manual ||
+        latest.current.check ||
+        modal ||
+        e.isComposing ||
+        e.altKey ||
+        e.shiftKey ||
+        !(e.ctrlKey || e.metaKey)
+      )
+        return
+      const key = e.key.toLowerCase()
+      const editing =
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || e.target.matches('input,textarea,select'))
+      if (key === 'k') {
         e.preventDefault()
         open({ kind: 'search' })
+      } else if (!editing && key === 'n') {
+        e.preventDefault()
+        open({ kind: 'task' })
+      } else if (!editing && /^[1-5]$/.test(key)) {
+        e.preventDefault()
+        go(views[Number(key) - 1])
       }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [modal, open])
+  }, [modal, open, go])
   async function run<T = null>(req: Request, success?: string): Promise<T | undefined> {
     if (busy.current) return undefined
     setError('')
@@ -186,6 +236,7 @@ function App() {
     working: loading || state.busy,
     groups,
     modal,
+    current: state.demo ? state.demo_time.slice(0, 16) : jst(ts),
     today: state.demo ? state.demo_time.slice(0, 10) : jst(ts).slice(0, 10),
     notify,
     open,
@@ -213,7 +264,7 @@ function App() {
         }}
       />
       <div hidden={state.manual}>
-        <Shell key={String(state.demo)} route={route} />
+        {state.check ? <ReadTest /> : <Shell key={String(state.demo)} route={route} />}
       </div>
       {state.manual && <TeamsPanel />}
       {modal && <Dialogs key={modal.kind} error={error} busy={loading} toast={toast} />}
@@ -232,6 +283,20 @@ function App() {
         <div id="toast" role="status" className={state.manual ? 'in-bar' : ''}>
           <CheckCircle2 size={18} />
           {toast}
+          {undo.current && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                const action = undo.current
+                undo.current = undefined
+                setToast('')
+                action?.()
+              }}
+            >
+              元に戻す
+            </button>
+          )}
         </div>
       ) : null}
     </AppContext.Provider>

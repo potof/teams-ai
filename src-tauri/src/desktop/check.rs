@@ -11,15 +11,34 @@ pub(super) fn sample(ui: &Webview<Wry>) -> Result<()> {
     let click = evaluate(ui,
         "(()=>{const el=document.querySelector('.welcome .tour button'); el?.click(); return {clicked:!!el}})()")?;
     ensure!(click["clicked"] == true, "viewer sample control");
+    let mut today = false;
     for _ in 0..60 {
+        if !today {
+            let next=evaluate(ui,"(()=>{const el=document.querySelector('.day-main .reply-day');if(!el?.textContent.includes('移行計画の共有時間について'))return {ok:false}; el.click();return {ok:true}})()")?;
+            today = next["ok"] == true;
+        }
         let result = evaluate(ui,
             "({sample:document.querySelector('.topdetail h2')?.textContent.includes('移行計画の共有時間について')===true})")?;
-        if result["sample"] == true {
+        if today && result["sample"] == true {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(180));
     }
     anyhow::bail!("viewer sample workspace");
+}
+
+pub(super) fn shortcut(ui: &Webview<Wry>) -> Result<()> {
+    for _ in 0..45 {
+        let visible = evaluate(
+            ui,
+            "({count:document.querySelectorAll('dialog[open] .review-row').length})",
+        )?;
+        if visible["count"].as_u64().unwrap_or_default() > 0 {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+    anyhow::bail!("viewer tray shortcut")
 }
 
 pub(super) fn conversation(child: &Webview<Wry>, root: &Path) -> Result<()> {
@@ -54,6 +73,19 @@ pub(super) fn conversation(child: &Webview<Wry>, root: &Path) -> Result<()> {
             run("read", json!({}))?["page"].take(),
         )?)
     };
+    let diagnosis = run("diagnose", json!({}))?;
+    let counts = &diagnosis["counts"];
+    ensure!(
+        counts["messages"] == 3
+            && counts["stable"] == 3
+            && counts["accountKnown"] == 1
+            && counts["keyKnown"] == 1
+            && counts
+                .as_object()
+                .is_some_and(|d| d.values().all(|v| v.is_i64()))
+            && diagnosis.as_object().is_some_and(|d| d.len() == 1),
+        "counts-only diagnostic"
+    );
     let page = read()?;
     ensure!(
         page.identity.verified() && page.messages.len() == 3 && page.messages[1].mine,

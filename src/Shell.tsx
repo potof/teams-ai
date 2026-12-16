@@ -5,6 +5,8 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   Bell,
+  CalendarDays,
+  ListPlus,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -50,10 +52,18 @@ import {
   statuses,
 } from './domain'
 import { Avatar, Blank, Button, Dot, IconBtn, Mark, Tag } from './ui'
+import { Today } from './Today'
 import { ItemDetail, TaskDetail, NoteDetail } from './Details'
 
-const icons = { inbox: Inbox, tasks: CircleCheckBig, waiting: Hourglass, notes: FileText }
+const icons = {
+  today: CalendarDays,
+  inbox: Inbox,
+  tasks: CircleCheckBig,
+  waiting: Hourglass,
+  notes: FileText,
+}
 const tabs: Record<View, string[]> = {
+  today: [],
   inbox: ['未対応', '優先', '保留', '履歴'],
   tasks: ['進行中', '今日まで', '完了'],
   waiting: ['確認待ち', '返信あり', '保留', '履歴'],
@@ -142,6 +152,7 @@ function Side({ view, group, setGroup }: { view: View; group: string; setGroup: 
   const { w, demo } = state
   const issue = w.last_error || w.sources.some(sourceIssue)
   const counts = {
+    today: undefined,
     inbox: w.items.filter((it) => it.kind !== 'waiting' && liveItem(it)).length,
     tasks: w.tasks.filter((t) => !t.done).length,
     waiting: w.items.filter((it) => it.kind === 'waiting' && liveItem(it)).length,
@@ -157,12 +168,14 @@ function Side({ view, group, setGroup }: { view: View; group: string; setGroup: 
             className={'navitem ' + (view === v ? 'chosen' : '')}
             key={v}
             title={types[v]}
+            aria-label={types[v]}
+            aria-keyshortcuts={'Control+' + (views.indexOf(v) + 1)}
             aria-current={view === v ? 'page' : undefined}
             onClick={() => go(v)}
           >
             <Icon size={19} />
             <span>{types[v]}</span>
-            <span className="navcount">{counts[v]}</span>
+            {counts[v] != null && <span className="navcount">{counts[v]}</span>}
           </button>
         )
       })}
@@ -307,7 +320,7 @@ function Welcome() {
             <Button
               primary
               onClick={async () => {
-                if ((await run({ op: 'demo', enabled: true })) !== undefined) go('inbox')
+                if ((await run({ op: 'demo', enabled: true })) !== undefined) go('today')
               }}
             >
               サンプルを試す
@@ -455,7 +468,8 @@ export function Shell({ route }: { route: Route }) {
   const { view, tab } = data
   const sourceGroup = (source: string) => !group || sourceOf(w, source)?.group === group
   let rows: (Task | Item | Note)[]
-  if (view === 'tasks') {
+  if (view === 'today') rows = []
+  else if (view === 'tasks') {
     rows = w.tasks.filter(
       (t) =>
         (!group || t.group === group) &&
@@ -489,6 +503,12 @@ export function Shell({ route }: { route: Route }) {
   }
   if (reverse) rows.reverse()
   const selected = rows.find((x) => x.id === data.id) || rows[0]
+  // A higher-priority arrival must not replace the conversation being read.
+  const selectedId = selected?.id
+  useEffect(() => {
+    if (selectedId && !rows.some((x) => x.id === data.id) && data.key === route.key)
+      setData((old) => ({ ...old, id: selectedId }))
+  }, [selectedId, data.id, data.key, route.key])
   const filter = (g: string) => {
     setGroup(g)
     setData({ ...data, id: undefined, tab: 0 })
@@ -505,10 +525,18 @@ export function Shell({ route }: { route: Route }) {
   return (
     <main>
       <TopBar />
-      <div className={'body ' + (reading && selected ? 'reading ' : '') + (initial ? 'welcome-page' : '')}>
+      <div
+        className={
+          'body ' +
+          (reading && selected ? 'reading ' : '') +
+          (initial ? 'welcome-page' : view === 'today' ? 'today-page' : '')
+        }
+      >
         <Side view={view} group={group} setGroup={filter} />
         {initial ? (
           <Welcome />
+        ) : view === 'today' ? (
+          <Today group={group} reset={() => filter('')} />
         ) : (
           <>
             <section className="queue" aria-label="一覧">
@@ -522,9 +550,14 @@ export function Shell({ route }: { route: Route }) {
                       {reverse ? <ArrowUpNarrowWide size={18} /> : <ArrowDownWideNarrow size={18} />}
                     </IconBtn>
                     {view === 'tasks' ? (
-                      <IconBtn title="TODO を追加" onClick={() => open({ kind: 'task' })}>
-                        <Plus size={20} />
-                      </IconBtn>
+                      <>
+                        <IconBtn title="TODO 候補" onClick={() => open({ kind: 'candidates', group })}>
+                          <ListPlus size={19} />
+                        </IconBtn>
+                        <IconBtn title="TODO を追加" onClick={() => open({ kind: 'task', group })}>
+                          <Plus size={20} />
+                        </IconBtn>
+                      </>
                     ) : view === 'notes' ? (
                       <IconBtn title="文字起こしを取り込む" onClick={importFile}>
                         <Upload size={18} />
@@ -582,6 +615,25 @@ export function Shell({ route }: { route: Route }) {
                       ('done' in x && x.done ? 'done' : '')
                     }
                     aria-current={selected?.id === x.id ? 'true' : undefined}
+                    onKeyDown={(e) => {
+                      if (
+                        e.nativeEvent.isComposing ||
+                        e.altKey ||
+                        e.ctrlKey ||
+                        e.shiftKey ||
+                        !['ArrowUp', 'ArrowDown'].includes(e.key)
+                      )
+                        return
+                      e.preventDefault()
+                      const next =
+                        e.key === 'ArrowDown'
+                          ? e.currentTarget.nextElementSibling
+                          : e.currentTarget.previousElementSibling
+                      if (next instanceof HTMLButtonElement && next.classList.contains('rowitem')) {
+                        next.focus()
+                        next.click()
+                      }
+                    }}
                     onClick={() => {
                       setData({ ...data, id: x.id })
                       setReading(true)
@@ -605,7 +657,7 @@ export function Shell({ route }: { route: Route }) {
                         : types[view] + ' はまだありません'}
                     <div className="spacer" />
                     {view === 'tasks' ? (
-                      <Button onClick={() => open({ kind: 'task' })}>TODO を追加</Button>
+                      <Button onClick={() => open({ kind: 'task', group })}>TODO を追加</Button>
                     ) : view === 'notes' ? (
                       <Button onClick={importFile}>文字起こしを取り込む</Button>
                     ) : (
@@ -675,11 +727,15 @@ export function TeamsPanel() {
       <div className="manual-header c">
         <button className="c" disabled={working} onClick={() => run({ op: 'teams', visible: false })}>
           <ArrowLeft size={18} />
-          一覧に戻る
+          {state.check ? '手順に戻る' : '一覧に戻る'}
         </button>
         <span className="divider" />
         <b>{state.lab ? '模擬 Teams' : 'Teams'}</b>
-        <span className="fill trunc">{error || '手動操作中・自動確認を停止しています'}</span>
+        <span className="fill trunc">
+          {state.check
+            ? 'テスト専用 ・ 手動で会話を開いてください'
+            : error || '手動操作中・自動確認を停止しています'}
+        </span>
         <button
           className="c"
           disabled={working}
@@ -688,12 +744,14 @@ export function TeamsPanel() {
             if (counts) open({ kind: 'diagnose', counts })
           }}
         >
-          画面診断
+          読み取りテスト
         </button>
-        <Button primary disabled={working} onClick={inspect}>
-          <Plus size={17} />
-          表示中の会話を登録
-        </Button>
+        {!state.check && (
+          <Button primary disabled={working} onClick={inspect}>
+            <Plus size={17} />
+            表示中の会話を登録
+          </Button>
+        )}
       </div>
       {state.lab && data ? (
         <div className="fixture">

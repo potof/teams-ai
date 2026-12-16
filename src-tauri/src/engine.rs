@@ -1,5 +1,6 @@
 //! Serialized operations. The only place that consumes a one-use approval is
 //! posting::confirm. Scheduled work can only call sync and maintenance.
+mod candidates;
 mod changes;
 mod import;
 mod posting;
@@ -29,6 +30,8 @@ pub enum Mode {
     Desktop,
     Lab,
     Demo,
+    /// A dedicated, temporary WebView and no workspace operations.
+    Check,
 }
 
 pub struct Engine {
@@ -98,6 +101,7 @@ impl Engine {
         })
     }
     pub fn demo(&self) -> Result<Self> {
+        ensure!(self.mode != Mode::Check, "読み取りテスト専用です。");
         ensure!(!self.manual, "先に Teams を閉じてください。");
         let temp = tempfile::tempdir()?;
         let mut demo = Self::new(
@@ -113,10 +117,12 @@ impl Engine {
     pub fn public(&self) -> Value {
         let mut w = json!(&self.w);
         w.as_object_mut().unwrap().remove("import_hashes");
+        w.as_object_mut().unwrap().remove("hidden_candidates");
         for s in w["sources"].as_array_mut().unwrap() {
             s.as_object_mut().unwrap().remove("observed");
         }
-        json!({"w":w,"demo":self.mode==Mode::Demo,"manual":self.manual,"has_key":!self.token.is_empty(),"review_count":self.w.review_count(),
+        json!({"w":w,"demo":self.mode==Mode::Demo,"check":self.mode==Mode::Check,"manual":self.manual,"has_key":!self.token.is_empty(),"review_count":self.w.review_count(),
+            "candidates":self.candidates(),
             "config_dir":self.root.join("config").to_string_lossy(),"demo_time":sample::DATE})
     }
     fn save(&mut self) -> Result<()> {
@@ -200,7 +206,7 @@ impl Engine {
         Ok(false)
     }
     pub fn scheduled(&self) -> bool {
-        self.mode != Mode::Demo
+        matches!(self.mode, Mode::Desktop | Mode::Lab)
             && !self.manual
             && self.approval.is_none()
             && !self.w.paused
@@ -212,6 +218,15 @@ impl Engine {
     /// delivery is reloaded as 'unknown' from its durable write-ahead record.
     pub fn execute(&mut self, req: Value) -> Result<Value> {
         let op = field(&req, "op")?.to_owned();
+        if self.mode == Mode::Check {
+            ensure!(
+                op == "diagnose"
+                    || (op == "teams"
+                        && string(&req, "id").is_empty()
+                        && string(&req, "message").is_empty()),
+                "読み取りテストでは会話の表示と診断のみ利用できます。"
+            );
+        }
         if op != "confirm" {
             self.approval = None
         }
@@ -219,7 +234,9 @@ impl Engine {
             if !matches!(
                 op.as_str(),
                 "inspect"
+                    | "teams"
                     | "diagnose"
+                    | "task_prefill"
                     | "choose"
                     | "directory"
                     | "begin_import"
@@ -360,7 +377,9 @@ impl Engine {
             }
             "review" => self.review(&req),
             "item" => self.change_item(&req),
-            "pin" => self.pin(&req),
+            "task_prefill" => self.task_prefill(&req),
+            "task_batch" => self.task_batch(&req),
+            "candidate" => self.candidate_visibility(&req),
             "task" => self.change_task(&req),
             "begin_import" => self.begin_import(&req),
             "import" => self.import(&req),

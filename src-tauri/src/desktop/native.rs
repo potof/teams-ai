@@ -157,13 +157,15 @@ impl Capture {
 pub struct Native {
     pub app: AppHandle,
     root: PathBuf,
+    check: bool,
     capture: Arc<Mutex<Option<Capture>>>,
 }
 impl Native {
-    pub fn new(app: AppHandle, root: PathBuf) -> Self {
+    pub fn new(app: AppHandle, root: PathBuf, check: bool) -> Self {
         Self {
             app,
             root,
+            check,
             capture: Arc::new(Mutex::new(None)),
         }
     }
@@ -182,11 +184,13 @@ impl Host for Native {
         let dir = self.root.join("TeamsWebView2");
         fs::create_dir_all(&dir)?;
         let capture = self.capture.clone();
+        let check = self.check;
         let builder = WebviewBuilder::new(
             "teams",
             WebviewUrl::External("https://teams.microsoft.com/v2/".parse()?),
         )
         .data_directory(dir)
+        .incognito(check)
         .on_navigation(allowed)
         .devtools(false)
         .on_permission_request(|_, _| PermissionResponse::Deny)
@@ -200,6 +204,9 @@ impl Host for Native {
                 WebviewUrl::External("about:blank".parse().unwrap()),
             )
             .window_features(features)
+            .incognito(check)
+            .on_download(|_, _| false)
+            .on_permission_request(|_, _| PermissionResponse::Deny)
             .title("Microsoft アカウントのサインイン")
             .on_navigation(|url| allowed(url) || url.as_str() == "about:blank")
             .on_new_window(|_, _| NewWindowResponse::Deny)

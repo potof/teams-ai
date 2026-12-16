@@ -136,6 +136,12 @@ export function Settings({ initial = 0 }: { initial?: number }) {
                 onChange={(e) => update({ organization: e.target.value })}
               />
             </Field>
+            <Toggle
+              label="起動時に「今日」を開く"
+              checked={cfg.start_today}
+              set={(start_today) => update({ start_today })}
+              hint="オフにすると要返信を開きます。初回はセットアップを表示します。"
+            />
             <button className="link" onClick={() => choose(2)}>
               社内 AI を設定する
             </button>

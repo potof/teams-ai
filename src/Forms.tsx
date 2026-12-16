@@ -3,6 +3,10 @@ import { Check, ChevronRight, Clock3, Copy, Plus, Save, ShieldCheck, X } from 'l
 import {
   type Ticket,
   type Task,
+  type Message,
+  type TaskBack,
+  type TaskPrefill,
+  dayChoices,
   type Item,
   type Suggestion,
   type Note,
@@ -22,26 +26,45 @@ export function TaskForm({
   task,
   origin = '',
   suggestion: s,
+  raw,
+  original,
+  back,
+  day: initialDay,
+  group: initialGroup,
+  linkTo,
+  finish,
 }: {
+  raw?: TaskPrefill['raw']
+  original?: Message
+  back?: TaskBack
+  day?: string
+  group?: string
+  linkTo?: string
+  finish?: (id?: string) => void
   task?: Task
   origin?: string
   suggestion?: Suggestion
 }) {
-  const { state, working, groups, open, go, run } = useApp()
+  const { state, working, groups, open, go, run, today, notify } = useApp()
+  const [review, setReview] = useState(false)
+  const hasSource = !!(origin || raw)
+  const cancel = () => (finish ? finish() : open(back ?? null))
   const w = state.w
   const it = w.items.find((x) => x.id === origin)
   const note = w.notes.find((x) => x.id === origin)
-  const source = sourceOf(w, it?.source || note?.source || '')
+  const source = sourceOf(w, raw?.id || it?.source || note?.source || '')
   const [title, setTitle] = useState(task?.title ?? s?.title ?? it?.title ?? '')
-  const [date, time] = (task?.due || s?.due || '').split('T')
+  const [date, time] = (task?.due || s?.due || initialDay || '').split('T')
   const [day, setDay] = useState(date)
   const [hour, setHour] = useState(time || '')
-  const [group, setGroup] = useState(task?.group ?? source?.group ?? '')
+  const [group, setGroup] = useState(task?.group ?? source?.group ?? initialGroup ?? '')
   const [memo, setMemo] = useState(task?.memo ?? (note && s ? '出典　' + note.title + '　' + s.evidence : ''))
-  const [requester, setRequester] = useState(task?.requester ?? it?.author ?? note?.title ?? '')
+  const [requester, setRequester] = useState(
+    task?.requester ?? original?.author ?? it?.author ?? note?.title ?? '',
+  )
   const [steps, setSteps] = useState(task?.steps ?? [])
   const [duplicate, setDuplicate] = useState('')
-  const [link, setLink] = useState('')
+  const [link, setLink] = useState(linkTo || '')
   async function save(force = false) {
     const result = await run<{ id?: string; duplicate?: string }>({
       op: 'task',
@@ -54,25 +77,43 @@ export function TaskForm({
       memo,
       steps,
       origin,
+      raw,
+      review,
+      suggestion: origin && (!raw || it?.suggestions.length) ? s : undefined,
       allow_duplicate: force,
     })
     if (result?.duplicate) setDuplicate(result.duplicate)
-    if (result?.id) go('tasks', result.id, task?.done ? 2 : 0)
+    if (result?.id) {
+      if (finish) finish(result.id)
+      else if (back?.kind === 'notice') open(back)
+      else go('tasks', result.id, task?.done ? 2 : 0)
+      notify(link ? '参照元を追加しました' : task ? 'TODO を保存しました' : 'TODO を登録しました')
+    }
   }
   return (
     <form
+      className="task-form"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
       }}
     >
-      {origin && (
-        <div className="source-ref">
-          <b>{it ? '会話' : '議事録'}</b>　{it?.title || note?.title}
-          <small>{s && note ? s.evidence : ''}</small>
+      {original ? (
+        <div className="source-ref raw-ref">
+          <b>
+            {original.author}　{dateTime(original.time)}
+          </b>
+          <p>{original.text}</p>
         </div>
+      ) : (
+        origin && (
+          <div className="source-ref">
+            <b>{it ? '会話' : '議事録'}</b>　{it?.title || note?.title}
+            <small>{s && note ? s.evidence : ''}</small>
+          </div>
+        )
       )}
-      {origin && w.tasks.some((t) => !t.done) && (
+      {hasSource && w.tasks.some((t) => !t.done) && (
         <Field label="登録方法">
           <select value={link} onChange={(e) => setLink(e.target.value)}>
             <option value="">新しい TODO を登録</option>
@@ -107,11 +148,34 @@ export function TaskForm({
           </Field>
           <div className="formcols">
             <Field label="期限（日本時間）">
-              <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+              <input
+                type="date"
+                value={day}
+                onChange={(e) => {
+                  setDay(e.target.value)
+                  if (!e.target.value) setHour('')
+                }}
+              />
             </Field>
             <Field label="時刻">
               <input type="time" value={hour} disabled={!day} onChange={(e) => setHour(e.target.value)} />
             </Field>
+          </div>
+          <div className="quick-dates c wrap" aria-label="期限の候補">
+            {dayChoices(today).map(([label, value]) => (
+              <button
+                type="button"
+                key={label}
+                className={'tag ' + (day === value ? 'purple' : '')}
+                aria-pressed={day === value}
+                onClick={() => {
+                  setDay(value)
+                  if (!value) setHour('')
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <div className="formcols">
             <Field label="依頼者・会議">
@@ -161,21 +225,31 @@ export function TaskForm({
           </button>
           {duplicate && (
             <>
-              <Warn>同名の未完了 TODO があります。{origin ? '既存の項目に参照元を追加できます。' : ''}</Warn>
+              <Warn>
+                同名の未完了 TODO があります。{hasSource ? '既存の項目に参照元を追加できます。' : ''}
+              </Warn>
               <button
                 type="button"
                 className="link"
-                onClick={() => (origin ? setLink(duplicate) : go('tasks', duplicate))}
+                onClick={() => (hasSource ? setLink(duplicate) : go('tasks', duplicate))}
               >
-                {origin ? '既存の TODO を選択' : '既存の TODO を開く'}
+                {hasSource ? '既存の TODO を選択' : '既存の TODO を開く'}
                 <ChevronRight size={14} />
               </button>
             </>
           )}
         </>
       )}
+      {original?.review && (
+        <Toggle
+          label="登録時にこの発言を確認済みにする"
+          hint="Teams の既読状態と要返信は変わりません。"
+          checked={review}
+          set={setReview}
+        />
+      )}
       <div className="modalfoot">
-        <Button onClick={() => open(null)}>キャンセル</Button>
+        <Button onClick={cancel}>キャンセル</Button>
         {duplicate && !link ? (
           <Button primary disabled={working} onClick={() => save(true)}>
             別の作業として登録

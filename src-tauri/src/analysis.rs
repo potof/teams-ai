@@ -65,6 +65,15 @@ pub fn due(text: &str, base: NaiveDate) -> String {
     day.to_string()
 }
 
+pub(crate) fn message_due(m: &Message) -> String {
+    chrono::DateTime::parse_from_rfc3339(&m.time)
+        .map(|d| local(d.timestamp()).date_naive())
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(m.time.get(..10).unwrap_or(""), "%Y-%m-%d").ok())
+        .map(|day| due(&m.text, day))
+        .unwrap_or_default()
+}
+
 fn contains(text: &str, words: &[String]) -> bool {
     words
         .iter()
@@ -76,7 +85,7 @@ fn urgent(r: &Rules, m: &Message) -> bool {
             .iter()
             .any(|n| normalized(n) == normalized(&m.author))
 }
-fn task_text(body: &str) -> String {
+pub(crate) fn task_text(body: &str) -> String {
     let body = body.split_once("さん、").map(|x| x.1).unwrap_or(body);
     let body = body.trim_end_matches(['？', '。', '?', '！', '!']);
     let mut result = body.to_owned();
@@ -201,11 +210,7 @@ fn local_item(source: &Source, idx: usize, cfg: &Config, rules: &Rules) -> Optio
         item.tag = "いいね候補".into();
         item.draft.clear();
     }
-    let base = chrono::DateTime::parse_from_rfc3339(&m.time)
-        .map(|d| local(d.timestamp()).date_naive())
-        .ok()
-        .or_else(|| NaiveDate::parse_from_str(m.time.get(..10).unwrap_or(""), "%Y-%m-%d").ok());
-    let mut deadline = base.map(|d| due(text, d)).unwrap_or_default();
+    let mut deadline = message_due(m);
     if text.contains("前倒し") || (asking && text.contains("変更")) {
         deadline.clear();
     }

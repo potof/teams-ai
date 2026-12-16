@@ -15,6 +15,8 @@ import {
 import { Button, Modal, Tag, Warn, Blank } from './ui'
 import { Approval, EditNote, ImportForm, ShareForm, SnoozeForm, TaskForm } from './Forms'
 import { Inspect, Messages, SearchDialog, Sources } from './Conversations'
+import { Candidates, FromMessage } from './TaskActions'
+import { Diagnostics } from './ReadTest'
 import { Settings } from './Settings'
 
 function DeliveryEntry({ d }: { d: Delivery }) {
@@ -105,7 +107,7 @@ function History() {
     </>
   )
 }
-function RecentChanges() {
+function RecentChanges({ filter = '', group = '' }: { filter?: string; group?: string }) {
   const { state, open, go, run, notify, working } = useApp()
   const { w } = state
   // Keep the revision list stable while the user reviews it. Edits and newly
@@ -114,10 +116,13 @@ function RecentChanges() {
     new Set(w.sources.flatMap((s) => s.messages.filter((m) => m.review).map((m) => m.review)))
   const [snapshot, setSnapshot] = useState(versions)
   const [category, setCategory] = useState('')
-  const [chat, setChat] = useState('')
+  const [chat, setChat] = useState(filter)
   const [limit, setLimit] = useState(25)
-  const items = new Map(w.items.filter((i) => !i.stale).map((i) => [i.source + '|' + i.message, i]))
-  const changes = w.sources
+  const items = new Map(
+    w.items.filter((i) => !i.stale && i.via !== 'manual').map((i) => [i.source + '|' + i.message, i]),
+  )
+  const sources = w.sources.filter((s) => !group || s.group === group)
+  const changes = sources
     .flatMap((source) =>
       source.messages
         .filter((m) => m.review && snapshot.has(m.review))
@@ -135,7 +140,7 @@ function RecentChanges() {
         .reverse(),
     )
     .sort((a, b) => Number(!!b.item?.urgent) - Number(!!a.item?.urgent) || b.m.changed - a.m.changed)
-  const options = w.sources.filter((s) => s.messages.some((m) => m.review && snapshot.has(m.review)))
+  const options = sources.filter((s) => s.messages.some((m) => m.review && snapshot.has(m.review)))
   const selectedChat = options.some((s) => s.id === chat) ? chat : ''
   const scoped = changes.filter((x) => !selectedChat || x.source.id === selectedChat)
   const categories = [...new Set(scoped.map((x) => x.kind))]
@@ -146,7 +151,8 @@ function RecentChanges() {
     const result = await run<{ count: number }>({ op: 'review', versions })
     if (result) notify(result.count + ' 件をアプリ内で確認済みにしました')
   }
-  const fresh = state.review_count - changes.length
+  const fresh =
+    sources.reduce((count, s) => count + s.messages.filter((m) => m.review).length, 0) - changes.length
   const refresh = fresh > 0 && (
     <div className="notebox c between wrap" role="status">
       新着・編集が {fresh} 件あります。
@@ -228,10 +234,17 @@ function RecentChanges() {
             </span>
             <ArrowRight size={15} />
           </button>
-          <Button disabled={working} onClick={() => review([m.review])}>
-            <Check size={15} />
-            確認済み
-          </Button>
+          <div className="review-tools">
+            <FromMessage
+              source={source}
+              message={m}
+              back={{ kind: 'notice', recent: true, chat: selectedChat, group }}
+            />
+            <Button disabled={working} onClick={() => review([m.review])}>
+              <Check size={15} />
+              確認済み
+            </Button>
+          </div>
         </div>
       ))}
       {rows.length > limit && (
@@ -250,8 +263,8 @@ function RecentChanges() {
     </>
   )
 }
-function Notice() {
-  const [recent, setRecent] = useState(false)
+function Notice({ initial = false, chat, group }: { initial?: boolean; chat?: string; group?: string }) {
+  const [recent, setRecent] = useState(initial)
   const { state, today, open, go } = useApp()
   const { w } = state
   const focus = w.items.filter(
@@ -270,11 +283,19 @@ function Notice() {
           優先・期限・要確認
         </button>
         <button className={recent ? 'active' : ''} onClick={() => setRecent(true)}>
-          未確認の発言　{state.review_count}
+          未確認の発言　
+          {group
+            ? w.sources
+                .filter((s) => s.group === group)
+                .reduce((count, s) => count + s.messages.filter((m) => m.review).length, 0)
+            : state.review_count}
         </button>
       </div>
       {recent ? (
-        <RecentChanges />
+        <>
+          {group && <p className="extra faint">対象チーム　{group}</p>}
+          <RecentChanges filter={chat} group={group} />
+        </>
       ) : (
         <>
           {w.last_error && <Warn>{w.last_error}</Warn>}
@@ -334,7 +355,8 @@ function Demo() {
           primary
           disabled={working}
           onClick={async () => {
-            if ((await run({ op: 'demo', enabled: !state.demo })) !== undefined) go('inbox')
+            if ((await run({ op: 'demo', enabled: !state.demo })) !== undefined)
+              go(state.demo ? 'inbox' : 'today')
           }}
         >
           {state.demo ? 'サンプルを終了' : 'サンプルを開始'}
@@ -343,64 +365,20 @@ function Demo() {
     </>
   )
 }
-function Diagnostics({ counts }: { counts: Record<string, number> }) {
-  const { teams, notify } = useApp()
-  const labels: Record<string, string> = {
-    account: 'アカウント欄',
-    tenant: '組織名の欄',
-    title: '会話の見出し',
-    side: '会話一覧の行',
-    pane: 'メッセージ領域',
-    body: '本文の欄',
-    author: '投稿者の欄',
-    time: '発言時刻の欄',
-    editor: '入力欄',
-    composer: '作成領域',
-    send: '送信ボタン',
-    like: 'いいねボタン',
-    recap: '会議のまとめ',
-  }
-  return (
-    <>
-      <p className="faint">
-        Teams の表示中の画面で見つかった要素の数です。本文、氏名、組織名、URL は含まれません。
-      </p>
-      <div className="diagnostics">
-        {Object.entries(labels).map(([k, label]) => (
-          <div className="c between" key={k}>
-            <span>{label}</span>
-            <Tag tone={counts[k] < 0 ? 'red' : counts[k] ? 'teal' : ''}>
-              {counts[k] < 0 ? '設定エラー' : counts[k]}
-            </Tag>
-          </div>
-        ))}
-      </div>
-      <small>
-        未表示の要素は 0 件になります。会話を開いても識別できない場合は「設定」→「データ管理」から
-        teams-selectors.json を確認できます。
-      </small>
-      <div className="modalfoot">
-        <Button
-          onClick={() =>
-            navigator.clipboard
-              .writeText(JSON.stringify(counts, null, 2))
-              .then(() => notify('件数をコピーしました'))
-              .catch(() => notify('件数をコピーできませんでした'))
-          }
-        >
-          件数をコピー
-        </Button>
-        <Button primary onClick={() => teams()}>
-          Teams に戻る
-        </Button>
-      </div>
-    </>
-  )
-}
+
 function Help() {
   const { state, open } = useApp()
   return (
     <div className="help">
+      <h3>今日の確認</h3>
+      <p>
+        「今日」で優先する会話と期限を確認できます。未確認の発言からも TODO を追加できます。自分の作業は「TODO
+        候補」で選んで一括登録できます。
+      </p>
+      <p>
+        Ctrl + 1〜5 で左の画面を切り替えます。Ctrl + K で検索、Ctrl + N で TODO を登録できます。返信案は Ctrl
+        + S で下書きを保存できます。
+      </p>
       <h3>1　本人情報を設定</h3>
       <p>
         Teams の表示名と呼び名を登録します。{state.lab ? '試験環境では「鈴木 遥」を指定します。' : ''}社内 AI
@@ -409,7 +387,7 @@ function Help() {
       <h3>2　必要な会話だけを登録</h3>
       <p>
         「Teams
-        を開く」でサインインし、会話を選んで「表示中の会話を登録」を押します。定期確認は設定で有効にできます。手動操作中は自動確認を休止します。
+        を開く」でサインインし、会話を選んで「読み取りテスト」を試します。取り込む場合は「表示中の会話を登録」を押します。定期確認は設定で有効にできます。手動操作中は自動確認を休止します。
       </p>
       <h3>3　依頼と約束を確認</h3>
       <p>
@@ -444,7 +422,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
     settings: '設定',
     sources: '確認する会話',
     inspect: '登録内容の確認',
-    diagnose: 'Teams の画面診断',
+    diagnose: '読み取りテストの結果',
     messages: '会話の原文',
     history: '実行履歴',
     search: '検索',
@@ -453,6 +431,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
     menu: 'メニュー',
     help: 'Teams Assist の使い方',
     task: 'TODO を登録',
+    candidates: 'TODO 候補',
     snooze: '保留・確認予定',
     share: '議事録の共有文',
     editNote: 'Markdown を編集',
@@ -465,6 +444,10 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
     if (busy) return
     if (d.kind === 'inspect' || d.kind === 'diagnose') {
       await teams()
+      return
+    }
+    if (d.kind === 'task' && d.back) {
+      open(d.back)
       return
     }
     if (d.kind === 'approve' || d.kind === 'import') await run({ op: 'discard' })
@@ -487,13 +470,15 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
       case 'search':
         return <SearchDialog />
       case 'notice':
-        return <Notice />
+        return <Notice initial={d.recent} chat={d.chat} group={d.group} />
       case 'help':
         return <Help />
       case 'demo':
         return <Demo />
       case 'task':
-        return <TaskForm task={d.task} origin={d.origin} suggestion={d.suggestion} />
+        return <TaskForm {...d} />
+      case 'candidates':
+        return <Candidates group={d.group} />
       case 'snooze':
         return <SnoozeForm item={d.item} />
       case 'share':
@@ -541,6 +526,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
         'sources',
         'approve',
         'notice',
+        'candidates',
       ].includes(d.kind)}
       close={close}
       busy={busy}

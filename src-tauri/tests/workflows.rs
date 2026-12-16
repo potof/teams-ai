@@ -440,3 +440,198 @@ fn scheduled_sync_waits_for_a_cold_session_without_repeated_activation() -> Resu
     assert_eq!(h.count("compose"), 0);
     Ok(())
 }
+
+#[test]
+fn manual_task_prefill_is_read_only_and_pinning_checks_the_exact_version() -> Result<()> {
+    let (_dir, s, h) = service();
+    register(&s, &h)?;
+    h.set("b", "明日の午後3時に作業場所を変更します。");
+    s.call(json!({"op":"sync"}))?;
+    let before = state(&s);
+    let source = &before["w"]["sources"][0];
+    let input = json!({"op":"task_prefill","id":source["id"],"expected":source["messages"][1]});
+    let form = s.call(input.clone())?;
+    assert_eq!(form["origin"], "");
+    assert_eq!(form["suggestion"]["due"], "2026-12-17T15:00");
+    assert_eq!(before["w"], state(&s)["w"]);
+    let mut create = json!({"op":"task","action":"create","raw":form["raw"],"review":true,"title":"作業場所を周知する"});
+    h.page.lock().unwrap().as_mut().unwrap().messages[1].text = "変更は中止です。".into();
+    s.call(json!({"op":"sync"}))?;
+    assert!(s.call(input).is_err());
+    let edited = state(&s);
+    assert!(s.call(create.clone()).is_err());
+    assert_eq!(state(&s)["w"], edited["w"]);
+    let new=s.call(json!({"op":"task_prefill","id":source["id"],"expected":edited["w"]["sources"][0]["messages"][1]}))?;
+    create["raw"] = new["raw"].clone();
+    create["title"] = json!("中止を関係者に連絡する");
+    let mut old_review = create.clone();
+    old_review["raw"]["review"] = form["raw"]["review"].clone();
+    assert!(s.call(old_review).is_err());
+    assert_eq!(state(&s)["w"], edited["w"]);
+    let done = s.call(create.clone())?;
+    let saved = state(&s);
+    assert_eq!(
+        saved["w"]["tasks"][0]["origins"][0],
+        saved["w"]["items"][0]["id"]
+    );
+    assert_eq!(saved["w"]["items"][0]["status"], "done");
+    assert_eq!(saved["review_count"], 1);
+    assert_eq!(s.activity().unwrap().replies, 1);
+    assert_eq!(s.call(create)?["duplicate"], done["id"]);
+    assert_eq!(h.count("send"), 0);
+    Ok(())
+}
+
+#[test]
+fn selected_candidates_mix_notes_and_chat_and_roll_back_together() -> Result<()> {
+    let (_dir, s, h) = service();
+    s.call(json!({"op":"demo","enabled":true}))?;
+    let before = state(&s);
+    let candidates = before["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 5);
+    let chat = &candidates.iter().find(|c| c["origin"] == "r1").unwrap()["key"];
+    let meeting = &candidates.iter().find(|c| c["origin"] == "n3").unwrap()["key"];
+    assert!(candidates
+        .iter()
+        .all(|c| c["origin"] != "r0" && c["origin"] != "n0"));
+    for keys in [
+        json!([]),
+        json!([chat, "stale-key"]),
+        json!([chat, chat]),
+        json!(vec![chat; 51]),
+    ] {
+        assert!(s.call(json!({"op":"task_batch","keys":keys})).is_err());
+        assert_eq!(state(&s)["w"], before["w"]);
+    }
+    let req = json!({"op":"task_batch","keys":[chat,meeting]});
+    s.call(json!({"op":"candidate","key":meeting,"hidden":true}))?;
+    assert!(s.call(req.clone()).is_err());
+    assert_eq!(before["w"]["tasks"], state(&s)["w"]["tasks"]);
+    s.call(json!({"op":"candidate","key":meeting,"hidden":false}))?;
+    let ids = s.call(req.clone())?;
+    let done = state(&s);
+    assert_eq!(ids["ids"].as_array().unwrap().len(), 2);
+    assert_eq!(done["w"]["tasks"][0]["origins"], json!(["n3"]));
+    assert_eq!(done["w"]["tasks"][0]["requester"], "リリース判定会");
+    assert_eq!(done["w"]["tasks"][1]["origins"], json!(["r1"]));
+    assert_eq!(done["w"]["tasks"][1]["due"], "2026-12-16");
+    assert_eq!(done["w"]["tasks"][1]["group"], "開発チーム");
+    assert_eq!(done["w"]["items"], before["w"]["items"]);
+    assert_eq!(done["candidates"].as_array().unwrap().len(), 3);
+    assert!(s.call(req).is_err());
+    assert_eq!(done["w"], state(&s)["w"]);
+    assert_eq!(h.count("send"), 0);
+    Ok(())
+}
+
+#[test]
+fn changes_to_suggestions_and_new_revisions_invalidate_previous_choices() -> Result<()> {
+    let (_dir, s, _h) = service();
+    s.call(json!({"op":"demo","enabled":true}))?;
+    let first = state(&s);
+    let list = first["candidates"].as_array().unwrap();
+    let chat = list.iter().find(|c| c["origin"] == "r1").unwrap();
+    let note = list.iter().find(|c| c["origin"] == "n3").unwrap();
+    s.call(json!({"op":"task","action":"create","title":chat["suggestion"]["title"]}))?;
+    let second = state(&s);
+    let duplicate = second["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["origin"] == "r1")
+        .unwrap();
+    assert_eq!(duplicate["duplicate"], second["w"]["tasks"][0]["id"]);
+    for key in [&duplicate["key"], &chat["key"]] {
+        assert!(s.call(json!({"op":"task_batch","keys":[key]})).is_err());
+    }
+    let task = second["w"]["tasks"][0]["id"].clone();
+    s.call(json!({"op":"task","action":"link","id":task,"origin":"r1","suggestion":chat["suggestion"]}))?;
+    s.call(json!({"op":"task","action":"update","id":task,"title":"名前を変更した作業"}))?;
+    s.call(json!({"op":"edit_note","id":"n3","text":"# 修正版\nすべて完了しました。"}))?;
+    let revised = state(&s);
+    assert!(revised["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["origin"] != "r1" && c["meeting"] != true));
+    assert!(s
+        .call(json!({"op":"task_batch","keys":[note["key"]]}))
+        .is_err());
+    let toggle = json!({"op":"task","action":"done","id":task,"expected_done":false,"done":true});
+    s.call(toggle.clone())?;
+    assert!(s.call(toggle).is_err());
+    s.call(json!({"op":"task","action":"done","id":task,"expected_done":true,"done":false}))?;
+    Ok(())
+}
+
+#[test]
+fn check_mode_never_registers_syncs_edits_posts_or_loads_a_demo() -> Result<()> {
+    let h = Arc::new(Ui::default());
+    let dir = tempfile::tempdir()?;
+    let s = Service::new(
+        Store::ephemeral()?,
+        dir.path().into(),
+        h.clone(),
+        Mode::Check,
+    )?;
+    let before = state(&s);
+    assert_eq!(before["check"], true);
+    s.call(json!({"op":"teams","visible":true}))?;
+    assert_eq!(state(&s)["manual"], true);
+    for op in [
+        "register",
+        "sync",
+        "inspect",
+        "config",
+        "probe",
+        "analyze",
+        "task",
+        "task_batch",
+        "task_prefill",
+        "begin_import",
+        "demo",
+        "toggle_pause",
+        "prepare",
+        "confirm",
+        "resolve",
+        "review",
+    ] {
+        assert!(
+            s.call(json!({"op":op,"enabled":true,"approved":true}))
+                .is_err(),
+            "{op}"
+        );
+    }
+    assert!(s
+        .call(json!({"op":"teams","visible":true,"id":"x"}))
+        .is_err());
+    s.call(json!({"op":"teams","visible":false}))?;
+    s.tick()?;
+    assert_eq!(state(&s)["w"], before["w"]);
+    assert!(h.calls.lock().unwrap().is_empty());
+    Ok(())
+}
+
+#[test]
+fn tray_counts_only_actionable_deadlines_and_demo_is_private() -> Result<()> {
+    let (_dir, s, _h) = service();
+    let today = local(now()).date_naive();
+    for (title, due) in [
+        ("期限なし", String::new()),
+        ("昨日", today.pred_opt().unwrap().to_string()),
+        ("明日", today.succ_opt().unwrap().to_string()),
+        ("今日", format!("{today}T23:00")),
+    ] {
+        s.call(json!({"op":"task","action":"create","title":title,"due":due}))?;
+    }
+    assert_eq!(s.activity().unwrap().due, 2);
+    assert_eq!(s.activity().unwrap().follow_up, 0);
+    let task = state(&s)["w"]["tasks"][0]["id"].clone();
+    s.call(json!({"op":"task","action":"done","id":task,"done":true}))?;
+    assert_eq!(s.activity().unwrap().due, 1);
+    s.call(json!({"op":"demo","enabled":true}))?;
+    assert_eq!(s.activity().unwrap().due, 0);
+    s.call(json!({"op":"demo","enabled":false}))?;
+    assert_eq!(s.activity().unwrap().due, 1);
+    Ok(())
+}

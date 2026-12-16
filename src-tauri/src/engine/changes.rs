@@ -105,7 +105,7 @@ impl Engine {
     }
 
     /// Preserve an unclassified message as a traceable source for a manual task.
-    pub(super) fn pin(&mut self, req: &Value) -> Result<Value> {
+    fn pin(&mut self, req: &Value) -> Result<String> {
         let s = &self.w.sources[self.id_index(field(req, "id")?)?];
         let mid = field(req, "message")?;
         let m = s
@@ -114,13 +114,17 @@ impl Engine {
             .find(|m| m.id == mid)
             .context("メッセージを確認できません。")?;
         let fp = m.signature();
+        ensure!(
+            fp == field(req, "signature")?,
+            "発言が更新されています。最新の原文を確認してください。"
+        );
         if let Some(it) = self
             .w
             .items
             .iter()
-            .find(|x| x.source == s.id && x.fingerprint == fp)
+            .find(|x| x.source == s.id && !x.stale && x.fingerprint == fp)
         {
-            return Ok(json!({"id":it.id}));
+            return Ok(it.id.clone());
         }
         let id = uid();
         self.w.items.insert(
@@ -136,14 +140,15 @@ impl Engine {
                 summary: clean(&m.text, 350),
                 via: "manual".into(),
                 tag: "手動追加".into(),
-                status: "open".into(),
+                // A manual reference does not imply a reply is required.
+                status: "done".into(),
                 updated: now(),
                 created: now(),
                 ..Default::default()
             },
         );
         self.w.log("メッセージ", "手動で追加", &id);
-        Ok(json!({"id":id}))
+        Ok(id)
     }
     pub(super) fn change_item(&mut self, req: &Value) -> Result<Value> {
         let id = field(req, "id")?;
@@ -197,7 +202,7 @@ impl Engine {
     }
     pub(super) fn change_task(&mut self, req: &Value) -> Result<Value> {
         let id = string(req, "id");
-        let origin = string(req, "origin");
+        let mut origin = string(req, "origin");
         let action = field(req, "action")?;
         let idx = self.w.tasks.iter().position(|x| x.id == id);
         let t = now();
@@ -210,6 +215,12 @@ impl Engine {
             }
         } else {
             let i = idx.context("該当の TODO が見つかりません。")?;
+            if let Some(before) = req["expected_done"].as_bool() {
+                ensure!(
+                    self.w.tasks[i].done == before,
+                    "TODO の状態が変わっています。"
+                );
+            }
             self.w.tasks[i].clone()
         };
         let date = local(t).format("%m/%d %H:%M").to_string();
@@ -286,12 +297,57 @@ impl Engine {
             }
             _ => bail!("TODO の操作を確認してください。"),
         };
+        if !req["raw"].is_null() {
+            ensure!(
+                matches!(action, "link" | "create"),
+                "登録方法を確認してください。"
+            );
+            let pinned = self.pin(&req["raw"])?;
+            if flag(req, "review") {
+                let raw = &req["raw"];
+                let token = field(raw, "review")?;
+                let source = &self.w.sources[self.id_index(field(raw, "id")?)?];
+                ensure!(
+                    !token.is_empty()
+                        && source
+                            .messages
+                            .iter()
+                            .any(|m| m.review == token && m.id == raw["message"]),
+                    "発言の確認状態が変わりました。最新の原文を確認してください。"
+                );
+            }
+            ensure!(
+                origin.is_empty() || pinned == origin,
+                "参照元が更新されています。"
+            );
+            origin = pinned;
+        }
         if !origin.is_empty() && matches!(action, "link" | "create" | "update") {
             ensure!(
                 self.w.items.iter().any(|it| it.id == origin)
                     || self.w.notes.iter().any(|note| note.id == origin),
                 "参照元を確認してください。"
             );
+            if !req["suggestion"].is_null() {
+                let s: Suggestion = serde_json::from_value(req["suggestion"].clone())
+                    .context("候補を確認してください。")?;
+                ensure!(
+                    self.w
+                        .items
+                        .iter()
+                        .any(|i| i.id == origin && !i.stale && i.suggestions.contains(&s))
+                        || self
+                            .w
+                            .notes
+                            .iter()
+                            .any(|n| n.id == origin && n.actions.contains(&s)),
+                    "候補が更新されています。最新の内容を確認してください。"
+                );
+                let accepted = (origin.clone(), s.title);
+                if !task.accepted.contains(&accepted) {
+                    task.accepted.push(accepted);
+                }
+            }
             if !task.origins.contains(&origin) {
                 task.origins.push(origin.clone())
             }
@@ -304,6 +360,9 @@ impl Engine {
                 it.status = "done".into();
                 it.updated = t;
             }
+        }
+        if flag(req, "review") && !req["raw"].is_null() {
+            self.w.reviewed_item(&origin);
         }
         task.updated = t;
         task.changes.insert(0, format!("{date}　{detail}"));

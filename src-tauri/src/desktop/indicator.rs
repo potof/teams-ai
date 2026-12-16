@@ -39,14 +39,16 @@ pub(super) fn update(app: &AppHandle, status: Activity) -> Result<()> {
         badge(base, [205, 44, 65, 255])
     } else if status.unseen > 0 {
         badge(base, [251, 135, 35, 255])
+    } else if status.due > 0 || status.follow_up > 0 {
+        badge(base, [20, 168, 147, 255])
     } else {
         base.clone()
     };
     tray.set_icon(Some(icon))?;
     let warning = if status.problem { " ・ 要確認" } else { "" };
     tray.set_tooltip(Some(format!(
-        "Teams Assist　{}{}\n未確認の発言 {} 件　要返信 {} 件",
-        status.mode, warning, status.unseen, status.replies
+        "Teams Assist　{}{}\n未確認の発言 {} 件　要返信 {} 件\n今日までの TODO {} 件　相手待ちの確認 {} 件",
+        status.mode, warning, status.unseen, status.replies,status.due,status.follow_up
     )))?;
     Ok(())
 }

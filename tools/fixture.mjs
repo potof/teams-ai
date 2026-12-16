@@ -12,7 +12,7 @@ const chromiumPath =
   (!process.env.CI && existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const origin = 'https://teams.microsoft.com/v2/'
 
-export async function startFixture() {
+export async function startFixture({ check = false } = {}) {
   const bin = join(
     resolve(process.env.CARGO_TARGET_DIR || join(root, 'src-tauri/target')),
     'debug',
@@ -35,7 +35,7 @@ export async function startFixture() {
   const page = await context.newPage()
   await page.goto(origin)
   const session = await context.newCDPSession(page)
-  const processLab = spawn(bin, [], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const processLab = spawn(bin, check ? ['--check-teams'] : [], { stdio: ['pipe', 'pipe', 'inherit'] })
   const lines = createInterface({ input: processLab.stdout })[Symbol.asyncIterator]()
   const receive = async () => {
     const r = await lines.next()

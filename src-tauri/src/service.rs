@@ -33,6 +33,7 @@ impl Sessions {
         }
         match req["op"].as_str() {
             Some("demo") => {
+                ensure!(self.real.mode != Mode::Check, "読み取りテスト専用です。");
                 self.real.dismiss();
                 self.demo = if req["enabled"] == true {
                     Some(self.real.demo()?)
@@ -54,6 +55,8 @@ impl Sessions {
 pub struct Activity {
     pub unseen: usize,
     pub replies: usize,
+    pub due: usize,
+    pub follow_up: usize,
     pub problem: bool,
     pub mode: &'static str,
 }
@@ -143,6 +146,8 @@ impl Service {
             return Some(Activity {
                 unseen: 0,
                 replies: 0,
+                due: 0,
+                follow_up: 0,
                 problem: false,
                 mode: "サンプル",
             });
@@ -158,8 +163,26 @@ impl Service {
         } else {
             "手動確認"
         };
+        let today = crate::model::local(crate::model::now())
+            .date_naive()
+            .to_string();
+        let due = |value: &str| value.get(..10).is_some_and(|day| day <= today.as_str());
         Some(Activity {
             mode,
+            due: w
+                .tasks
+                .iter()
+                .filter(|task| !task.done && due(&task.due))
+                .count(),
+            follow_up: w
+                .items
+                .iter()
+                .filter(|it| {
+                    it.kind == "waiting"
+                        && it.status == "open"
+                        && (!it.response.is_empty() || due(&it.follow_up))
+                })
+                .count(),
             unseen: w.review_count(),
             replies: w
                 .items

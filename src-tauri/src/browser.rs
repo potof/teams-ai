@@ -189,8 +189,13 @@ impl Driver<'_> {
         self.checked()?;
         args["op"] = op.into();
         args["s"] = self.settings.clone();
-        args["names"] = json!(self.cfg.names());
-        args["user"] = json!(self.cfg.user);
+        if op == "diagnose" {
+            args["names"] = json!([]);
+            args["user"] = json!("");
+        } else {
+            args["names"] = json!(self.cfg.names());
+            args["user"] = json!(self.cfg.user);
+        }
         args["expected"] = json!(expected);
         // Only serialized data follows the fixed function, inside a single
         // Runtime.evaluate argument. Never interpolate user text as code.
@@ -219,6 +224,31 @@ impl Driver<'_> {
                 .as_i64()
                 .filter(|v| (-1..=1_000_000).contains(v))
                 .context("画面要素の数を確認できません。")?;
+            counts[field] = json!(value)
+        }
+        for field in [
+            "accountKnown",
+            "titleKnown",
+            "keyKnown",
+            "conflict",
+            "partial",
+            "end",
+            "messages",
+            "authors",
+            "timestamps",
+            "stable",
+        ] {
+            let max = match field {
+                "messages" => 120,
+                "authors" | "timestamps" | "stable" => {
+                    counts["messages"].as_i64().unwrap_or_default()
+                }
+                _ => 1,
+            };
+            let value = data["counts"][field]
+                .as_i64()
+                .filter(|n| (0..=max).contains(n))
+                .context("読み取りテストの結果を確認できません。")?;
             counts[field] = json!(value)
         }
         Ok(counts)

@@ -14,6 +14,8 @@ test.beforeEach(async ({ page: p }) => {
 })
 async function demo(p: Page) {
   await button(p, 'サンプルを試す').click()
+  await expect(p.locator('.day-main')).toBeVisible()
+  await p.locator('.reply-day').first().click()
   await expect(p.locator('.topdetail h2')).toContainText('移行計画の共有時間について')
 }
 async function leave(p: Page) {
@@ -34,7 +36,7 @@ test('Review, cancel, edit, search and approve one reply without a real account'
   await expect(dialog(p)).toHaveCount(0)
   await expect(draft).toHaveValue('内容を確認して、改めてご連絡します。')
   await p.keyboard.press('Control+k')
-  await dialog(p).getByRole('textbox').fill('移行計画')
+  await dialog(p).getByRole('combobox').fill('移行計画')
   await expect(dialog(p)).toContainText('開発定例')
   await p.keyboard.press('Escape')
   await button(p, '送信内容を確認').click()
@@ -112,6 +114,175 @@ test('Approval remains reachable at the minimum desktop size and no horizontal o
   }
   await leave(p)
 })
+test('Today filters all actions by team, completes with undo, supports keys and day shortcuts', async ({
+  page: p,
+}) => {
+  await button(p, 'サンプルを試す').click()
+  const home = p.locator('.day-main')
+  await expect(home.locator('.reply-day')).toHaveCount(3)
+  await expect(home.locator('.day-todo')).toHaveCount(2)
+  await expect(home.locator('.day-note')).toHaveCount(3)
+  await expect(home).toContainText('今日 17:00')
+  await expect(home.locator('.mint strong')).toHaveText('5')
+  const complete = button(p, '完了にする　週次レポートの数値を確認する')
+  await complete.click()
+  await expect(home.locator('.day-todo')).toHaveCount(1)
+  await button(p, '元に戻す').click()
+  await expect(home.locator('.day-todo')).toHaveCount(2)
+  await button(p, '企画チーム').click()
+  await expect(home.locator('.day-todo')).toHaveCount(1)
+  await expect(home.locator('.day-note')).toHaveCount(1)
+  await expect(home.locator('.mint strong')).toHaveText('1')
+  await home.locator('.day-shortcut').first().click()
+  await expect(dialog(p).locator('.review-row')).toHaveCount(2)
+  await p.keyboard.press('Escape')
+  await button(p, '今日の TODO を追加').click()
+  const form = dialog(p),
+    date = form.locator('[type=date]')
+  await expect(date).toHaveValue('2026-12-16')
+  await expect(form.locator('[list=group-options]')).toHaveValue('企画チーム')
+  await modal(p, '明日').click()
+  await expect(date).toHaveValue('2026-12-17')
+  await modal(p, '来週の月曜').click()
+  await expect(date).toHaveValue('2026-12-21')
+  await form.locator('[type=time]').fill('12:00')
+  await modal(p, '期限なし').click()
+  await expect(date).toHaveValue('')
+  await expect(form.locator('[type=time]')).toHaveValue('')
+  await p.keyboard.press('Control+5')
+  await expect(form).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Control+3')
+  await expect(p.locator('.qtitle')).toContainText('自分の TODO')
+  await p.keyboard.press('Control+1')
+  await expect(home).toBeVisible()
+  await p.keyboard.press('Control+n')
+  await expect(form.getByText('作業名')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await leave(p)
+})
+
+test('Bulk add personal chat and meeting candidates, keep edited titles linked, avoid accidental reimport', async ({
+  page: p,
+}) => {
+  await button(p, 'サンプルを試す').click()
+  await p.locator('.day-shortcut.mint').click()
+  const d = dialog(p)
+  await expect(d.getByRole('checkbox')).toHaveCount(5)
+  await expect(modal(p, '選んだ 0 件を登録')).toBeDisabled()
+  await d.locator('.suggestion').first().getByText('非表示').click()
+  await expect(d.getByRole('checkbox')).toHaveCount(4)
+  await d.locator('summary').click()
+  await modal(p, '候補に戻す').click()
+  await expect(d.getByRole('checkbox')).toHaveCount(5)
+  await d.getByLabel('検証環境の使用可否を連絡する').check()
+  await d.getByLabel('検証対象の一覧を見直す').check()
+  await d.locator('.suggestion').filter({ hasText: '認証設計の変更点' }).getByText('個別に編集').click()
+  await d.getByLabel('作業名').fill('認証設計の変更内容を確認')
+  await modal(p, 'TODO を登録').click()
+  await expect(d.getByRole('checkbox')).toHaveCount(4)
+  await modal(p, '選んだ 2 件を登録').click()
+  await expect(p.locator('.qtitle')).toContainText('9 件')
+  await expect(p.locator('.details')).toContainText('検証環境の使用可否を連絡する')
+  await expect(p.locator('.details')).toContainText('田中 健')
+  await button(p, 'TODO 候補').click()
+  await expect(d.getByRole('checkbox')).toHaveCount(2)
+  await expect(d).not.toContainText('認証設計の変更点')
+  await p.keyboard.press('Escape')
+  await p.locator('.rowitem').filter({ hasText: '検証対象の一覧を見直す' }).click()
+  await expect(p.locator('.details')).toContainText('リリース判定会')
+  await leave(p)
+})
+
+test('Turn an unclassified change into a traceable task without a phantom reply on cancel or save', async ({
+  page: p,
+}) => {
+  await button(p, 'サンプルを試す').click()
+  await p.locator('.day-shortcut').first().click()
+  const d = dialog(p),
+    rows = d.locator('.review-row')
+  const first = rows.filter({ hasText: '開発定例' }).first()
+  await expect(rows).toHaveCount(9)
+  await first.getByText('TODO に追加').click()
+  await expect(d.locator('.raw-ref')).toContainText('本日はありがとうございました。')
+  await modal(p, 'キャンセル').click()
+  await expect(rows).toHaveCount(9)
+  await expect(nav(p, '要返信')).toContainText('5')
+  await first.getByText('TODO に追加').click()
+  await d.getByLabel('作業名').fill('次回のアジェンダを作る')
+  await modal(p, '明日').click()
+  await d.getByRole('switch', { name: /この発言を確認済み/ }).check()
+  await modal(p, 'TODO を登録').click()
+  await expect(rows).toHaveCount(8)
+  await expect(nav(p, '要返信')).toContainText('5')
+  await p.keyboard.press('Escape')
+  await nav(p, '自分の TODO').click()
+  await expect(p.locator('.details')).toContainText('次回のアジェンダを作る')
+  await expect(p.locator('.details')).toContainText('2026/12/17')
+  await expect(p.locator('.details')).toContainText('開発定例')
+  await leave(p)
+})
+
+test('Today has no horizontal clipping at desktop breakpoints and preserves the selected draft', async ({
+  page: p,
+}) => {
+  await demo(p)
+  await p.getByRole('textbox', { name: '返信案' }).fill('編集中の内容です')
+  await nav(p, '今日').click()
+  for (const [width, height] of [
+    [960, 650],
+    [1061, 710],
+    [1280, 760],
+    [1440, 950],
+    [1920, 1080],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await expect(p.locator('.day-shortcut.mint')).toBeInViewport({ ratio: 1 })
+    expect(
+      await p.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll('.day-scroll,.day-panel,.day-grid,.day-todo'),
+        ].every((e) => e.scrollWidth <= e.clientWidth + 1),
+      ),
+    ).toBe(true)
+  }
+  await p.locator('.reply-day').first().click()
+  await expect(p.getByRole('textbox', { name: '返信案' })).toHaveValue('編集中の内容です')
+  await leave(p)
+})
+
+test('Search combines Japanese terms across fields and navigates without sending drafts', async ({
+  page: p,
+}) => {
+  await demo(p)
+  const draft = p.getByRole('textbox', { name: '返信案' })
+  await draft.fill('保留中の返信')
+  await draft.press('Control+s')
+  await expect(p.locator('.draftzone')).toContainText('保存済み')
+  await draft.press('Control+k')
+  const d = dialog(p)
+  const search = d.getByRole('combobox')
+  await search.fill('佐藤　移行計画')
+  await d.getByRole('button', { name: /^原文/ }).click()
+  await expect(d.getByRole('option')).toHaveCount(1)
+  await expect(d.getByRole('option')).toContainText('更新と共有')
+  await search.press('Enter')
+  await expect(d.locator('.msg.last')).toContainText('更新と共有')
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Control+k')
+  await d.getByRole('button', { name: /^TODO/ }).click()
+  await expect(d.getByRole('option')).toHaveCount(6)
+  await search.press('ArrowDown')
+  const title = await d.locator('[role=option][aria-selected=true] b').innerText()
+  await search.press('Enter')
+  await expect(p.locator('.details h2')).toHaveText(title)
+  await nav(p, '要返信').click()
+  await expect(draft).toHaveValue('保留中の返信')
+  await expect(p.locator('.qtitle')).toContainText('5 件')
+  await leave(p)
+})
+
 test('First setup through real CDP on the offline page, create a TODO and take meeting notes', async ({
   page: p,
 }) => {
@@ -124,7 +295,9 @@ test('First setup through real CDP on the offline page, create a TODO and take m
     .check()
   await modal(p, '設定を保存').click()
   await p.getByRole('button', { name: /模擬 Teams を開く/ }).click()
-  await button(p, '画面診断').click()
+  await button(p, '読み取りテスト').click()
+  await expect(dialog(p)).toContainText('画面の発言と会話を識別できました')
+  await dialog(p).locator('summary').click()
   await expect(dialog(p)).toContainText('メッセージ領域')
   await expect(dialog(p)).not.toContainText('鈴木 遥')
   await expect(dialog(p)).not.toContainText('移行計画')

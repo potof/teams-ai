@@ -21,6 +21,7 @@ export interface Config {
   allow_posting: boolean
   max_scrolls: number
   start_at_login: boolean
+  start_today: boolean
 }
 export interface Identity {
   account: string
@@ -99,6 +100,7 @@ export interface Task {
   group: string
   memo: string
   origins: string[]
+  accepted: [string, string][]
   steps: { title: string; done: boolean }[]
   done: boolean
   created: number
@@ -156,7 +158,27 @@ export interface Workspace {
   paused: boolean
   last_error: string
 }
+export interface Candidate {
+  hidden: boolean
+  key: string
+  origin: string
+  meeting: boolean
+  requester: string
+  group: string
+  suggestion: Suggestion
+  duplicate: string | null
+}
+export interface TaskPrefill {
+  origin: string
+  raw: { id: string; message: string; signature: string; review: string }
+  suggestion: Suggestion
+}
+export type TaskBack =
+  | { kind: 'messages'; source: string; message?: string }
+  | { kind: 'notice'; recent: true; chat?: string; group?: string }
 export interface State {
+  candidates: Candidate[]
+  check: boolean
   w: Workspace
   demo: boolean
   lab: boolean
@@ -198,15 +220,27 @@ export interface SyncInfo {
   notes: number
   failed: number
 }
-export type View = 'inbox' | 'tasks' | 'waiting' | 'notes'
+export type View = 'today' | 'inbox' | 'tasks' | 'waiting' | 'notes'
 export type Dialog =
   | { kind: 'settings'; tab?: number }
   | { kind: 'sources'; id?: string }
   | { kind: 'messages'; source: string; message?: string }
   | { kind: 'inspect'; info: Inspection }
   | { kind: 'diagnose'; counts: Record<string, number> }
-  | { kind: 'history' | 'search' | 'notice' | 'demo' | 'menu' | 'help' }
-  | { kind: 'task'; task?: Task; origin?: string; suggestion?: Suggestion }
+  | { kind: 'history' | 'search' | 'demo' | 'menu' | 'help' }
+  | { kind: 'notice'; recent?: boolean; chat?: string; group?: string }
+  | { kind: 'candidates'; group?: string }
+  | {
+      kind: 'task'
+      task?: Task
+      origin?: string
+      suggestion?: Suggestion
+      raw?: TaskPrefill['raw']
+      original?: Message
+      back?: TaskBack
+      day?: string
+      group?: string
+    }
   | { kind: 'snooze'; item: Item }
   | { kind: 'share' | 'editNote'; note: Note }
   | { kind: 'approve'; ticket: Ticket }
@@ -237,9 +271,10 @@ export interface Controller {
   modal: Dialog | null
   groups: string[]
   today: string
+  current: string
   go: (v: View, id?: string, tab?: number) => void
   open: (d: Dialog | null) => void
-  notify: (s: string) => void
+  notify: (s: string, undo?: () => void) => void
   run: <T = null>(req: Request, success?: string) => Promise<T | undefined>
   sync: (source?: string, recap?: boolean) => Promise<void>
   teams: (source?: string, message?: string) => Promise<void>
@@ -279,9 +314,27 @@ export function sourceOf(w: Workspace, source: string) {
   return w.sources.find((s) => s.id === source)
 }
 export function messageOf(w: Workspace, item: Item) {
+  if (item.stale) return undefined
   return sourceOf(w, item.source)?.messages.find((m) => m.id === item.message)
 }
 export const liveItem = (i: Item) => ['open', 'unknown', 'sending'].includes(i.status)
+export function accepted(t: Task, origin: string, title: string) {
+  return (
+    t.origins.includes(origin) &&
+    (norm(t.title) === norm(title) ||
+      t.accepted.some(([id, label]) => id === origin && norm(label) === norm(title)))
+  )
+}
+export function dayChoices(today: string) {
+  const base = new Date(today + 'T00:00:00Z')
+  const add = (n: number) => new Date(base.getTime() + n * 86400000).toISOString().slice(0, 10)
+  return [
+    ['今日', today],
+    ['明日', add(1)],
+    ['来週の月曜', add(7 - ((base.getUTCDay() + 6) % 7))],
+    ['期限なし', ''],
+  ]
+}
 export function via(code: string) {
   return (
     (
@@ -298,6 +351,7 @@ export function sourceIssue(s: Source) {
 export const operation = (mode: string) =>
   mode === 'like' ? 'いいね' : mode === 'share' ? '議事録を共有' : '返信'
 export const types: Record<View, string> = {
+  today: '今日',
   inbox: '要返信',
   tasks: '自分の TODO',
   waiting: '相手待ち',

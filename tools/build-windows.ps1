@@ -24,6 +24,7 @@ try {
         Copy-Item (Join-Path $Release 'WebView2Loader.dll') $Out
     }
     Copy-Item 'docs/START.txt' $Out
+    @('@echo off', 'start "" "%~dp0Teams-Assist.exe" --check-teams') | Set-Content (Join-Path $Out 'Check-Teams.cmd') -Encoding ASCII
     Copy-Item -Path 'docs/licenses' -Destination $Out -Recurse -Force
     Copy-Item 'tests/fixtures/meeting.vtt' (Join-Path $Out '2025-05-14_0930_Sample.vtt')
 

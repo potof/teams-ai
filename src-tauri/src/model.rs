@@ -63,6 +63,7 @@ pub struct Config {
     pub allow_posting: bool,
     pub max_scrolls: u8,
     pub start_at_login: bool,
+    pub start_today: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -86,6 +87,7 @@ impl Default for Config {
             allow_posting: false,
             max_scrolls: 5,
             start_at_login: false,
+            start_today: true,
         }
     }
 }
@@ -259,6 +261,8 @@ pub struct Task {
     pub group: String,
     pub memo: String,
     pub origins: Vec<String>,
+    /// Keep the original suggestion when the user renames or links a task.
+    pub accepted: Vec<(String, String)>,
     pub steps: Vec<Step>,
     pub done: bool,
     pub created: i64,
@@ -334,6 +338,8 @@ pub struct Workspace {
     pub deliveries: Vec<Delivery>,
     pub last_sync: i64,
     pub import_hashes: Vec<String>,
+    /// Hashes bind a dismissal to one version of one suggestion.
+    pub hidden_candidates: Vec<String>,
     pub revision: u64,
     pub paused: bool,
     pub last_error: String,
