@@ -4,7 +4,14 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/verify.yml'
       - 'src/**'
+      - 'public/**'
+      - 'docs/START.txt'
+      - 'docs/build-guide.mjs'
+      - 'docs/examples/**'
+      - 'docs/licenses/**'
+      - 'docs/screenshots/**'
       - 'src-tauri/**'
       - 'config/**'
       - 'tools/**'
@@ -24,12 +31,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Build the viewer
         run: |
           npm ci
@@ -42,7 +50,7 @@ jobs:
       - name: Build portable app and run offline diagnostics
         shell: pwsh
         run: ./tools/build-windows.ps1 -SkipFrontend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Teams-Assist-Windows-x64
           path: artifacts/Teams-Assist-Windows-x64/
@@ -54,12 +62,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Install tools
         run: |
           rustup update stable --no-self-update

@@ -142,6 +142,7 @@ export function Modal({
   children,
   close,
   wide = false,
+  scroll = 0,
   error = '',
   busy = false,
 }: {
@@ -149,6 +150,7 @@ export function Modal({
   children: ReactNode
   close: () => void
   wide?: boolean
+  scroll?: number
   error?: string
   busy?: boolean
 }) {
@@ -156,7 +158,7 @@ export function Modal({
   useEffect(() => {
     const d = ref.current!
     d.showModal()
-    d.scrollTop = 0
+    d.scrollTop = scroll
     return () => d.close()
   }, [])
   return (

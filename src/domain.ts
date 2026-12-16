@@ -173,9 +173,21 @@ export interface TaskPrefill {
   raw: { id: string; message: string; signature: string; review: string }
   suggestion: Suggestion
 }
+export interface ReviewPosition {
+  snapshot: Set<string>
+  category: string
+  limit: number
+}
 export type TaskBack =
-  | { kind: 'messages'; source: string; message?: string }
-  | { kind: 'notice'; recent: true; chat?: string; group?: string }
+  | { kind: 'messages'; source: string; message?: string; query?: string; scroll?: number }
+  | {
+      kind: 'notice'
+      recent?: boolean
+      chat?: string
+      group?: string
+      resume?: ReviewPosition
+      scroll?: number
+    }
 export interface State {
   candidates: Candidate[]
   check: boolean
@@ -224,11 +236,10 @@ export type View = 'today' | 'inbox' | 'tasks' | 'waiting' | 'notes'
 export type Dialog =
   | { kind: 'settings'; tab?: number }
   | { kind: 'sources'; id?: string }
-  | { kind: 'messages'; source: string; message?: string }
+  | TaskBack
   | { kind: 'inspect'; info: Inspection }
   | { kind: 'diagnose'; counts: Record<string, number> }
   | { kind: 'history' | 'search' | 'demo' | 'menu' | 'help' }
-  | { kind: 'notice'; recent?: boolean; chat?: string; group?: string }
   | { kind: 'candidates'; group?: string }
   | {
       kind: 'task'

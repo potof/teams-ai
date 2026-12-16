@@ -18,8 +18,9 @@ import { TaskForm } from './Forms'
 export function FromMessage({ source, message, back }: { source: Source; message: Message; back: TaskBack }) {
   const { run, working, open } = useApp()
   async function begin() {
+    const scroll = document.querySelector('dialog[open]')?.scrollTop
     const prefill = await run<TaskPrefill>({ op: 'task_prefill', id: source.id, expected: message })
-    if (prefill) open({ kind: 'task', ...prefill, original: message, back })
+    if (prefill) open({ kind: 'task', ...prefill, original: message, back: { ...back, scroll } })
   }
   return (
     <button className="link" disabled={working} onClick={begin}>

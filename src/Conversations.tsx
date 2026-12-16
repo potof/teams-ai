@@ -267,10 +267,18 @@ export function Sources({ id }: { id?: string }) {
   )
 }
 
-export function Messages({ source, message }: { source: string; message?: string }) {
+export function Messages({
+  source,
+  message,
+  initialQuery = '',
+}: {
+  source: string
+  message?: string
+  initialQuery?: string
+}) {
   const { state, teams } = useApp()
   const s = sourceOf(state.w, source)
-  const [query, change] = useState('')
+  const [query, change] = useState(initialQuery)
   useEffect(() => {
     if (message) document.querySelector('#modalbody .msg.last')?.scrollIntoView({ block: 'center' })
   }, [message])
@@ -295,7 +303,11 @@ export function Messages({ source, message }: { source: string; message?: string
             m={m}
             focus={m.id === message}
             actions={
-              <FromMessage source={s} message={m} back={{ kind: 'messages', source: s.id, message: m.id }} />
+              <FromMessage
+                source={s}
+                message={m}
+                back={{ kind: 'messages', source: s.id, message: m.id, query }}
+              />
             }
           />
         ))}

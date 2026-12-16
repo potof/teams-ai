@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowRight, Check, CheckCircle2, Clock3 } from 'lucide-react'
 import {
   type Dialog,
+  type ReviewPosition,
   type Delivery,
   sourceOf,
   operation,
@@ -107,17 +108,25 @@ function History() {
     </>
   )
 }
-function RecentChanges({ filter = '', group = '' }: { filter?: string; group?: string }) {
+function RecentChanges({
+  filter = '',
+  group = '',
+  resume,
+}: {
+  filter?: string
+  group?: string
+  resume?: ReviewPosition
+}) {
   const { state, open, go, run, notify, working } = useApp()
   const { w } = state
   // Keep the revision list stable while the user reviews it. Edits and newly
   // arriving messages get fresh tokens and require an explicit refresh.
   const versions = () =>
     new Set(w.sources.flatMap((s) => s.messages.filter((m) => m.review).map((m) => m.review)))
-  const [snapshot, setSnapshot] = useState(versions)
-  const [category, setCategory] = useState('')
+  const [snapshot, setSnapshot] = useState(() => resume?.snapshot ?? versions())
+  const [category, setCategory] = useState(resume?.category ?? '')
   const [chat, setChat] = useState(filter)
-  const [limit, setLimit] = useState(25)
+  const [limit, setLimit] = useState(resume?.limit ?? 25)
   const items = new Map(
     w.items.filter((i) => !i.stale && i.via !== 'manual').map((i) => [i.source + '|' + i.message, i]),
   )
@@ -238,7 +247,13 @@ function RecentChanges({ filter = '', group = '' }: { filter?: string; group?: s
             <FromMessage
               source={source}
               message={m}
-              back={{ kind: 'notice', recent: true, chat: selectedChat, group }}
+              back={{
+                kind: 'notice',
+                recent: true,
+                chat: selectedChat,
+                group,
+                resume: { snapshot, category: selectedKind, limit },
+              }}
             />
             <Button disabled={working} onClick={() => review([m.review])}>
               <Check size={15} />
@@ -263,7 +278,17 @@ function RecentChanges({ filter = '', group = '' }: { filter?: string; group?: s
     </>
   )
 }
-function Notice({ initial = false, chat, group }: { initial?: boolean; chat?: string; group?: string }) {
+function Notice({
+  initial = false,
+  chat,
+  group,
+  resume,
+}: {
+  initial?: boolean
+  chat?: string
+  group?: string
+  resume?: ReviewPosition
+}) {
   const [recent, setRecent] = useState(initial)
   const { state, today, open, go } = useApp()
   const { w } = state
@@ -294,7 +319,7 @@ function Notice({ initial = false, chat, group }: { initial?: boolean; chat?: st
       {recent ? (
         <>
           {group && <p className="extra faint">対象チーム　{group}</p>}
-          <RecentChanges filter={chat} group={group} />
+          <RecentChanges filter={chat} group={group} resume={resume} />
         </>
       ) : (
         <>
@@ -460,7 +485,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
       case 'sources':
         return <Sources id={d.id} />
       case 'messages':
-        return <Messages source={d.source} message={d.message} />
+        return <Messages source={d.source} message={d.message} initialQuery={d.query} />
       case 'diagnose':
         return <Diagnostics counts={d.counts} />
       case 'inspect':
@@ -470,7 +495,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
       case 'search':
         return <SearchDialog />
       case 'notice':
-        return <Notice initial={d.recent} chat={d.chat} group={d.group} />
+        return <Notice initial={d.recent} chat={d.chat} group={d.group} resume={d.resume} />
       case 'help':
         return <Help />
       case 'demo':
@@ -516,6 +541,7 @@ export function Dialogs({ error, busy, toast }: { error: string; busy: boolean; 
   return (
     <Modal
       key={d.kind}
+      scroll={'scroll' in d ? d.scroll : undefined}
       title={title}
       wide={[
         'settings',

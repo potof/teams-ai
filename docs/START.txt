@@ -5,6 +5,7 @@ https://github.com/potof/teams-ai
 ・Windows 10 / 11 x64 と Microsoft Edge WebView2 Evergreen Runtime を使用します。
   署名なしの検証用ビルドです。利用できるかは組織の端末ポリシーに従ってください。
 ・ZIP 全体を個人用フォルダーに展開します。DLL があれば EXE と同じ場所に置きます。
+・Teams-Assist-Guide.html では 12 画面を確認できます。オフラインで閲覧できます。
 ・同梱の teams-assist-self-test.json はビルド時のオフライン試験結果です。
   実際の Teams アカウント、組織の認証や権限、社内 AI との接続は未検証です。
 

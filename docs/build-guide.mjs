@@ -12,6 +12,12 @@ const md = 'examples/2025-05-14_0930_Sample.md'
 const vtt = '../tests/fixtures/meeting.vtt'
 const pages = [
   [
+    'today',
+    '今日',
+    '朝いちばんに、返事と今日の締め切りを確認する',
+    '未確認の発言、要返信、今日までの TODO、相手待ち、最近の議事録をまとめました。チーム名で絞り込めます。丸印で完了した TODO は、直後に「元に戻す」を選べます。',
+  ],
+  [
     'inbox',
     '要返信',
     '返信する前に、依頼と登録済みの期限を比べる',
@@ -21,7 +27,19 @@ const pages = [
     'unreviewed',
     '未確認の発言',
     '離席中に届いた発言をまとめて確認する',
-    '右上のベルから開きます。依頼として抽出されなかった発言も残ります。確認中に届いた新着や編集は一括確認の対象から外れます。',
+    '「今日」または右上のベルから開きます。依頼として抽出されなかった発言も残ります。確認中に届いた新着や編集は一括確認の対象から外れます。',
+  ],
+  [
+    'from-message',
+    '原文から登録',
+    '依頼の言葉を読みながら、期限と作業名を決める',
+    'どの発言からでも TODO にできます。登録時にアプリ内で確認済みにするかを選べます。キャンセルすれば何も追加されません。日本時間の「今日」「明日」「来週の月曜」を選べます。',
+  ],
+  [
+    'candidates',
+    'TODO 候補',
+    '会話と会議から、自分の作業を選んで登録する',
+    '「今日」から候補を開き、必要な行だけを選びます。ここでは会話から 1 件、議事録から 1 件を選択しました。既存の作業への追加、個別の編集、非表示と再表示もできます。',
   ],
   [
     'tasks',
@@ -42,10 +60,28 @@ const pages = [
     'Teams の文字起こしから会議ごとの Markdown を保存します。担当や期限の根拠を確認し、自分の作業を TODO に登録できます。',
   ],
   [
+    'search',
+    '検索',
+    '原文、TODO、議事録を一度に探す',
+    'Ctrl + K から、空白で区切った複数の語で検索できます。種類を選ぶと結果を絞り込めます。矢印キーで選び、Enter で開きます。検索は端末内のデータだけを使います。',
+  ],
+  [
     'approval',
     '送信の承認',
     '宛先と本文を見てから、1件ずつ承認する',
     '初期設定では投稿はオフです。許可した後も承認は1回限りで90秒間有効です。新着や編集があれば送信を止め、結果が不明なときは再送しません。',
+  ],
+  [
+    'check-start',
+    '読み取りテスト',
+    '本物のアカウントで試す前に、動作範囲を確認する',
+    'Windows で Check-Teams.cmd を開くと、専用画面が表示されます。通常起動と別の一時プロファイルを使います。会話の表示で既読になる場合があります。テスト中はアプリからの投稿や社内 AI への送信を行いません。',
+  ],
+  [
+    'check-results',
+    '診断結果',
+    '読み取れた発言と識別情報の件数を見比べる',
+    'これは架空の 3 発言で実行した結果です。実際の Teams アカウントは未検証です。「件数をコピー」には本文、氏名、ID の値や URL は含まれません。成功しても投稿や文字起こしの取得までは確認できません。',
   ],
   [
     'example',
@@ -118,6 +154,13 @@ function activate() {
 }
 activate()
 window.addEventListener('hashchange',activate)
+window.addEventListener('keydown',e=>{
+  if(dialog.open || e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+  e.preventDefault()
+  const i=panels.findIndex(panel=>!panel.hidden)
+  location.hash=panels[(i+panels.length+(e.key==='ArrowRight'?1:-1))%panels.length].id
+})
 document.querySelectorAll('.shot').forEach(btn=>btn.addEventListener('click',()=>{
   const img=btn.querySelector('img')
   dialog.querySelector('img').src=img.src
@@ -150,9 +193,9 @@ header{height:62px;background:#242641;color:white;padding:0 clamp(18px,3vw,56px)
 header strong{gap:10px;font-size:20px;letter-spacing:-.4px}
 header span{font-size:13px;color:#dedff6}
 .wrap{width:min(96%,1540px);margin:auto;display:grid;grid-template-columns:202px minmax(0,1fr);gap:clamp(18px,3vw,48px)}
-aside{position:sticky;top:0;align-self:start;padding:28px 0}
-nav{display:grid;gap:5px}
-nav a{font-size:14px;font-weight:600;color:#464b6c;letter-spacing:.02em;gap:14px;padding:11px 15px;border-radius:9px;white-space:nowrap}
+aside{position:sticky;top:0;align-self:start;padding:22px 0;max-height:100dvh;overflow:auto;scrollbar-width:thin}
+nav{display:grid;gap:3px}
+nav a{font-size:14px;font-weight:600;color:#464b6c;letter-spacing:.02em;gap:12px;padding:8px 13px;border-radius:9px;white-space:nowrap}
 small{font-size:12px;color:#717691;font-weight:600;letter-spacing:.07em;font-variant-numeric:tabular-nums}
 nav a:hover{background:#ebedf8}
 nav a[aria-current]{background:#e6e7ff;color:#413ac2}
@@ -177,7 +220,7 @@ dialog div{max-height:calc(98vh - 47px);overflow:auto}
 dialog img{display:block;cursor:zoom-out}
 @media (max-width:900px){
   header{height:54px}header strong{font-size:17px}header span{font-size:12px}
-  .wrap{display:block;width:100%}aside{background:#f6f7fc;position:relative;padding:10px 0;border-bottom:1px solid #e2e4ee}
+  .wrap{display:block;width:100%}aside{max-height:none;background:#f6f7fc;position:relative;padding:10px 0;border-bottom:1px solid #e2e4ee}
   aside p{display:none}nav{display:flex;overflow-x:auto;flex-wrap:wrap;padding:0 10px;gap:2px}nav a{padding:7px 9px;gap:6px;font-size:13px}
   article{padding:18px 16px 40px}p{font-size:14px}.over{font-size:13px}h1{margin-top:17px}
 }
@@ -185,10 +228,10 @@ dialog img{display:block;cursor:zoom-out}
   '</style></head><body>' +
   '<header><strong><img src="' +
   logo +
-  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.1.0</span></header>' +
+  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.2.0</span></header>' +
   '<div class="wrap"><aside><nav aria-label="画面一覧">' +
   links +
-  '</nav><p>架空のサンプルで撮影した実装画面です。画像を押すと拡大できます。<br><br>このガイドはオフラインで閲覧できます。Teams には接続しません。</p></aside>' +
+  '</nav><p>画像を押すと拡大できます。左右の矢印キーでページを移動できます。<br><br>架空のデータで撮影した画面です。Teams には接続しません。</p></aside>' +
   '<main>' +
   articles +
   '</main></div>' +
