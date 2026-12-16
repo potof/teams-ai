@@ -1,0 +1,72 @@
+name: Verify and package Teams Assist
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'config/**'
+      - 'tools/**'
+      - 'tests/**'
+      - '*.ts'
+      - '*.json'
+      - 'index.html'
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 · test and package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the viewer
+        run: |
+          npm ci
+          npm run build
+      - name: Test core and Windows integration
+        working-directory: src-tauri
+        run: |
+          rustup update stable --no-self-update
+          cargo +stable test --locked
+      - name: Build portable app and run offline diagnostics
+        shell: pwsh
+        run: ./tools/build-windows.ps1 -SkipFrontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Teams-Assist-Windows-x64
+          path: artifacts/Teams-Assist-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux · core and offline Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install tools
+        run: |
+          rustup update stable --no-self-update
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Check and test
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          npm run build
+          npm test
