@@ -56,6 +56,9 @@ pub struct Download {
 /// explicitly supplied by the fixture.
 pub trait Host: Send + Sync {
     fn evaluate(&self, expression: &str) -> Result<Value>;
+    fn restart_signin(&self) -> Result<()> {
+        bail!("Windows 版でサインインしてください。")
+    }
     fn show(&self, _visible: bool) -> Result<()> {
         Ok(())
     }

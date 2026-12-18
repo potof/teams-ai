@@ -27,7 +27,7 @@ def collect(label, directory):
     if not files:
         missing.append(label)
 
-lines=['Teams Assist 0.2.0 — third-party software notices',
+lines=['Teams Assist 0.2.1 — third-party software notices',
        'Dependency source links include the corresponding source code for MPL-2.0 components.',
        'No third-party source code in these dependencies was modified.',
        'Microsoft WebView2 SDK 1.0.3800.47 is covered by the accompanying WebView2 license and notices.',

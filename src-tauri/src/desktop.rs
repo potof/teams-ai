@@ -35,6 +35,9 @@ async fn assist(webview: Webview<Wry>, request: Value) -> Result<Value, String> 
     if webview.label() != "main" || !webview.url().is_ok_and(|url| local_ui(&url)) {
         return Err("操作元を確認できません。".into());
     }
+    if request["op"] == "signin_status" {
+        return Ok(webview.state::<Arc<Native>>().signin_status());
+    }
     let service = webview.state::<Service>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.call(request).map_err(|e| e.to_string()))
         .await
@@ -226,6 +229,7 @@ fn setup(app: &mut tauri::App, diag: bool, in_tray: bool, check_root: Option<&Pa
     }
     let handle = app.handle().clone();
     let host = Arc::new(Native::new(handle.clone(), root.clone(), check));
+    app.manage(host.clone());
     let service = Service::new(
         if check {
             Store::ephemeral()?
@@ -292,6 +296,11 @@ fn start() -> Result<()> {
     let builder = builder
         .invoke_handler(tauri::generate_handler![assist])
         .on_window_event(move |window, event| {
+            if window.label() == "sign-in" && matches!(event, WindowEvent::Destroyed) {
+                if let Some(host) = window.app_handle().try_state::<Arc<Native>>() {
+                    host.popup_closed();
+                }
+            }
             if window.label() != "main" {
                 return;
             }

@@ -319,6 +319,14 @@ impl Engine {
             "teams" => {
                 ensure!(live, "サンプルでは Teams は開きません。");
                 let show = flag(&req, "visible");
+                if flag(&req, "restart") {
+                    ensure!(
+                        self.manual && show && id.is_empty(),
+                        "Teams の画面を開いてください。"
+                    );
+                    self.host.restart_signin()?;
+                    return Ok(Value::Null);
+                }
                 self.host.show(show)?;
                 self.manual = show;
                 if show && !id.is_empty() {

@@ -8,6 +8,8 @@ pub mod minutes;
 pub mod model;
 pub mod sample;
 pub mod service;
+#[cfg(any(test, all(windows, feature = "desktop")))]
+mod signin;
 pub mod storage;
 
 #[cfg(all(windows, feature = "desktop"))]

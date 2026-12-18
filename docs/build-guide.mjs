@@ -228,7 +228,7 @@ dialog img{display:block;cursor:zoom-out}
   '</style></head><body>' +
   '<header><strong><img src="' +
   logo +
-  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.2.0</span></header>' +
+  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.2.1</span></header>' +
   '<div class="wrap"><aside><nav aria-label="画面一覧">' +
   links +
   '</nav><p>画像を押すと拡大できます。左右の矢印キーでページを移動できます。<br><br>架空のデータで撮影した画面です。Teams には接続しません。</p></aside>' +

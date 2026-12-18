@@ -709,6 +709,31 @@ interface Simulated {
 export function TeamsPanel() {
   const { state, working, run, open } = useApp()
   const [data, setData] = useState<Simulated>()
+  type SigninStatus = { host: string | null; blocked: boolean }
+  const [signin, setSignin] = useState<SigninStatus | null>(null)
+  useEffect(() => {
+    if (state.lab) return
+    let stopped = false
+    let timer: number | undefined
+    const poll = async () => {
+      const next = await request<SigninStatus | null>({
+        op: 'signin_status',
+      }).catch(() => null)
+      if (stopped) return
+      setSignin((prev) => (prev?.host === next?.host && prev?.blocked === next?.blocked ? prev : next))
+      timer = window.setTimeout(poll, 1000)
+    }
+    void poll()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [state.lab])
+  const signinHint = signin?.blocked
+    ? '認証先への移動を停止しました'
+    : signin?.host
+      ? '組織の認証先　' + signin.host
+      : ''
   const [error, setError] = useState('')
   const select = async (select?: number) => setData(await request<Simulated>({ op: 'fixture', select }))
   useEffect(() => {
@@ -731,11 +756,23 @@ export function TeamsPanel() {
         </button>
         <span className="divider" />
         <b>{state.lab ? '模擬 Teams' : 'Teams'}</b>
-        <span className="fill trunc">
-          {state.check
-            ? 'テスト専用 ・ 手動で会話を開いてください'
-            : error || '手動操作中・自動確認を停止しています'}
+        <span className="fill trunc" role="status" title={signinHint || undefined}>
+          {error ||
+            signinHint ||
+            (state.check
+              ? 'テスト専用 ・ 手動で会話を開いてください'
+              : '手動操作中・自動確認を停止しています')}
         </span>
+        {!state.lab && (
+          <button
+            className="c"
+            disabled={working}
+            title="Teams の開始ページから再試行します。入力中の内容は失われます。"
+            onClick={() => run({ op: 'teams', visible: true, restart: true })}
+          >
+            サインインをやり直す
+          </button>
+        )}
         <button
           className="c"
           disabled={working}

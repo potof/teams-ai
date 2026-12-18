@@ -2,6 +2,7 @@ use crate::{
     browser::{Download, Host},
     minutes::MAX_FILE,
     model::uid,
+    signin::{teams_page, Decision, Prompt, SignIn, Surface},
 };
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -20,36 +21,8 @@ use url::Url;
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use windows::core::{w, HSTRING};
 
-pub(super) fn teams_page(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.port().is_none()
-        && matches!(
-            url.host_str(),
-            Some("teams.microsoft.com" | "teams.cloud.microsoft")
-        )
-}
-fn auth_page(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.port().is_none()
-        && matches!(
-            url.host_str(),
-            Some(
-                "login.microsoftonline.com"
-                    | "login.microsoft.com"
-                    | "login.windows.net"
-                    | "login.live.com"
-                    | "account.live.com"
-                    | "login.microsoftonline-p.com"
-                    | "device.login.microsoftonline.com"
-                    | "autologon.microsoftazuread-sso.com"
-                    | "mysignins.microsoft.com"
-                    | "account.activedirectory.windowsazure.com"
-            )
-        )
-}
-fn allowed(url: &Url) -> bool {
-    teams_page(url) || auth_page(url)
-}
+const HOME: &str = "https://teams.microsoft.com/v2/";
+
 fn allowed_download(url: &Url) -> bool {
     if teams_page(url) {
         return true;
@@ -159,6 +132,7 @@ pub struct Native {
     root: PathBuf,
     check: bool,
     capture: Arc<Mutex<Option<Capture>>>,
+    signin: Arc<Mutex<SignIn>>,
 }
 impl Native {
     pub fn new(app: AppHandle, root: PathBuf, check: bool) -> Self {
@@ -167,8 +141,92 @@ impl Native {
             root,
             check,
             capture: Arc::new(Mutex::new(None)),
+            signin: Arc::default(),
         }
     }
+    pub(super) fn popup_closed(&self) {
+        if let Ok(mut s) = self.signin.lock() {
+            s.popup_closed();
+        }
+    }
+    pub(super) fn signin_status(&self) -> Value {
+        self.signin
+            .lock()
+            .map(|s| json!({"host":s.current_host(),"blocked":s.blocked}))
+            .unwrap_or(Value::Null)
+    }
+
+    fn navigation(&self, surface: Surface, url: &Url) -> bool {
+        let Ok(mut state) = self.signin.lock() else {
+            return false;
+        };
+        let decision = state.navigation(surface, url);
+        drop(state);
+        match decision {
+            Decision::Allow => true,
+            Decision::Deny => false,
+            Decision::Ask(prompt) => {
+                // WebView2 forbids a nested modal loop in NavigationStarting.
+                // Cancel the request synchronously. No redirect URL or POST
+                // body is copied to the worker or replayed after approval.
+                let host = self.clone();
+                std::thread::spawn(move || host.ask_signin(prompt));
+                false
+            }
+        }
+    }
+
+    fn ask_signin(&self, prompt: Prompt) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+        };
+        let label = if prompt.surface == Surface::Popup {
+            "sign-in"
+        } else {
+            "main"
+        };
+        let owner = self
+            .app
+            .get_window(label)
+            .filter(|w| w.is_visible().unwrap_or(false))
+            .and_then(|w| w.hwnd().ok());
+        let Some(owner) = owner else {
+            if let Ok(mut s) = self.signin.lock() {
+                s.resolve(&prompt, false);
+            }
+            return;
+        };
+        if !self.signin.lock().is_ok_and(|s| s.pending(&prompt)) {
+            return;
+        }
+        let text = format!(
+            "組織のサインイン先への移動を一時停止しました。\n\nhttps://{}\n\nこのホスト名が組織指定の認証先と完全に一致する場合だけ「はい」を選んでください。不明な場合は「いいえ」を選んでください。\n\n「はい」でこのホストのみを許可し、Teams からサインインをやり直します。メールアドレスの再入力が必要な場合があります。許可は Teams の手動表示を終了するまで有効です。",
+            prompt.host);
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+        let body = wide(&text);
+        let title = wide("Teams Assist  |  組織の認証先を許可しますか？");
+        // The buffers are NUL-terminated and live through MessageBoxW. Default
+        // to No. No state lock is held while the user reviews the host.
+        let yes = unsafe {
+            MessageBoxW(
+                owner.0,
+                body.as_ptr(),
+                title.as_ptr(),
+                MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
+            ) == IDYES
+        };
+        let approved = self
+            .signin
+            .lock()
+            .is_ok_and(|mut s| s.resolve(&prompt, yes));
+        if approved && self.restart_signin().is_err() {
+            rfd::MessageDialog::new()
+                .set_title("Teams Assist")
+                .set_description("Teams 上部の「サインインをやり直す」を押してください。")
+                .show();
+        }
+    }
+
     fn child(&self) -> Result<Webview<Wry>> {
         self.app
             .get_webview("teams")
@@ -185,43 +243,51 @@ impl Host for Native {
         fs::create_dir_all(&dir)?;
         let capture = self.capture.clone();
         let check = self.check;
-        let builder = WebviewBuilder::new(
-            "teams",
-            WebviewUrl::External("https://teams.microsoft.com/v2/".parse()?),
-        )
-        .data_directory(dir)
-        .incognito(check)
-        .on_navigation(allowed)
-        .devtools(false)
-        .on_permission_request(|_, _| PermissionResponse::Deny)
-        .on_new_window(move |url, features| {
-            if !auth_page(&url) {
-                return NewWindowResponse::Deny;
-            }
-            let popup = WebviewWindowBuilder::new(
-                &app,
-                "sign-in",
-                WebviewUrl::External("about:blank".parse().unwrap()),
-            )
-            .window_features(features)
+        let main = self.clone();
+        let popup_host = self.clone();
+        let builder = WebviewBuilder::new("teams", WebviewUrl::External(HOME.parse()?))
+            .data_directory(dir)
             .incognito(check)
-            .on_download(|_, _| false)
-            .on_permission_request(|_, _| PermissionResponse::Deny)
-            .title("Microsoft アカウントのサインイン")
-            .on_navigation(|url| allowed(url) || url.as_str() == "about:blank")
-            .on_new_window(|_, _| NewWindowResponse::Deny)
+            .on_navigation(move |u| main.navigation(Surface::Teams, u))
             .devtools(false)
-            .build();
-            match popup {
-                Ok(window) => NewWindowResponse::Create { window },
-                Err(_) => NewWindowResponse::Deny,
-            }
-        })
-        .on_download(move |_, event| {
-            capture
-                .lock()
-                .is_ok_and(|mut slot| slot.as_mut().is_some_and(|c| c.handle(event)))
-        });
+            .on_permission_request(|_, _| PermissionResponse::Deny)
+            .on_new_window(move |url, features| {
+                if app.get_window("sign-in").is_some()
+                    || !popup_host
+                        .signin
+                        .lock()
+                        .is_ok_and(|mut s| s.begin_popup(&url))
+                {
+                    return NewWindowResponse::Deny;
+                }
+                let signin = popup_host.clone();
+                let popup = WebviewWindowBuilder::new(
+                    &app,
+                    "sign-in",
+                    WebviewUrl::External("about:blank".parse().unwrap()),
+                )
+                .window_features(features)
+                .incognito(check)
+                .on_download(|_, _| false)
+                .on_permission_request(|_, _| PermissionResponse::Deny)
+                .title("Microsoft アカウントのサインイン")
+                .on_navigation(move |url| signin.navigation(Surface::Popup, url))
+                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .devtools(false)
+                .build();
+                match popup {
+                    Ok(window) => NewWindowResponse::Create { window },
+                    Err(_) => {
+                        popup_host.popup_closed();
+                        NewWindowResponse::Deny
+                    }
+                }
+            })
+            .on_download(move |_, event| {
+                capture
+                    .lock()
+                    .is_ok_and(|mut slot| slot.as_mut().is_some_and(|c| c.handle(event)))
+            });
         let rect = bounds(&self.app)?;
         let window = self
             .app
@@ -231,14 +297,39 @@ impl Host for Native {
         view.hide()?;
         Ok(true)
     }
+    fn restart_signin(&self) -> Result<()> {
+        self.signin
+            .lock()
+            .map_err(|_| anyhow!("認証状態を確認できません。"))?
+            .reset_flow();
+        if let Some(popup) = self.app.get_webview_window("sign-in") {
+            popup.destroy()?;
+        }
+        self.child()?.navigate(HOME.parse()?)?;
+        Ok(())
+    }
     fn show(&self, visible: bool) -> Result<()> {
+        self.signin
+            .lock()
+            .map_err(|_| anyhow!("認証状態を確認できません。"))?
+            .manual(visible);
         if visible {
-            self.ensure_view()?;
+            let created = self.ensure_view()?;
             let view = self.child()?;
+            if !created {
+                let current = view.url()?;
+                let resume = self.signin.lock().is_ok_and(|mut s| s.resume(&current));
+                if !resume {
+                    self.restart_signin()?;
+                }
+            }
             view.set_bounds(bounds(&self.app)?)?;
             view.show()?;
             view.set_focus()?;
         } else if let Some(view) = self.app.get_webview("teams") {
+            if let Some(popup) = self.app.get_webview_window("sign-in") {
+                popup.destroy()?;
+            }
             view.hide()?;
             if let Some(main) = self.app.get_webview("main") {
                 main.set_focus()?;
@@ -248,7 +339,10 @@ impl Host for Native {
     }
     fn evaluate(&self, expr: &str) -> Result<Value> {
         let view = self.child()?;
-        if self.app.get_window("sign-in").is_some() || !teams_page(&view.url()?) {
+        if self.app.get_window("sign-in").is_some()
+            || !self.signin.lock().is_ok_and(|s| s.current_host().is_none())
+            || !teams_page(&view.url()?)
+        {
             bail!("Teams を開き、サインインと多要素認証を完了してください。")
         }
         evaluate(&view, expr)

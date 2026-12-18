@@ -54,6 +54,10 @@ impl Ui {
     }
 }
 impl Host for Ui {
+    fn restart_signin(&self) -> Result<()> {
+        self.calls.lock().unwrap().push("retry".into());
+        Ok(())
+    }
     fn ensure_view(&self) -> Result<bool> {
         Ok(std::mem::take(&mut *self.cold.lock().unwrap()))
     }
@@ -561,6 +565,26 @@ fn changes_to_suggestions_and_new_revisions_invalidate_previous_choices() -> Res
     s.call(toggle.clone())?;
     assert!(s.call(toggle).is_err());
     s.call(json!({"op":"task","action":"done","id":task,"expected_done":true,"done":false}))?;
+    Ok(())
+}
+
+#[test]
+fn signin_retry_is_limited_to_manual_mode_and_never_reads_messages() -> Result<()> {
+    for mode in [Mode::Check, Mode::Desktop] {
+        let h = Arc::new(Ui::default());
+        let dir = tempfile::tempdir()?;
+        let s = Service::new(Store::ephemeral()?, dir.path().into(), h.clone(), mode)?;
+        let restart = json!({"op":"teams","visible":true,"restart":true});
+        assert!(s.call(restart.clone()).is_err());
+        s.call(json!({"op":"teams","visible":true}))?;
+        s.call(restart.clone())?;
+        assert!(s
+            .call(json!({"op":"teams","id":"other","visible":true,"restart":true}))
+            .is_err());
+        s.call(json!({"op":"teams","visible":false}))?;
+        assert!(s.call(restart).is_err());
+        assert_eq!(h.calls.lock().unwrap().as_slice(), ["retry"]);
+    }
     Ok(())
 }
 
