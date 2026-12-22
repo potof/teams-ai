@@ -203,6 +203,7 @@ pub struct Source {
     pub reason: String,
     pub count: usize,
     pub last_recap: String,
+    pub occurrences: Vec<String>,
     pub recap_status: String,
     pub recap_checked: i64,
     pub messages: Vec<Message>,

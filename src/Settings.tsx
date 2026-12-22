@@ -137,10 +137,10 @@ export function Settings({ initial = 0 }: { initial?: number }) {
               />
             </Field>
             <Toggle
-              label="起動時に「今日」を開く"
+              label="起動時に「今日」を優先（従来の一覧）"
               checked={cfg.start_today}
               set={(start_today) => update({ start_today })}
-              hint="オフにすると要返信を開きます。初回はセットアップを表示します。"
+              hint="分割表示では要返信・TODO・相手待ちをまとめて表示します。"
             />
             <button className="link" onClick={() => choose(2)}>
               社内 AI を設定する
@@ -151,10 +151,10 @@ export function Settings({ initial = 0 }: { initial?: number }) {
           <>
             <h3>サインイン中の定期確認</h3>
             <Toggle
-              label="登録した会話・取り込みフォルダーを自動確認"
+              label="文字起こしの取り込みフォルダーを定期確認"
               checked={cfg.automatic}
               set={(automatic) => update({ automatic })}
-              hint="会話を開くと Teams の既読や開封確認に影響する場合があります。"
+              hint="表示範囲の監視はこの設定にかかわらず約10秒ごとです。未読の会話は自動で開きません。"
             />
             <div className="formcols extra">
               {number('確認間隔（分）', 'interval_minutes', 1440)}
@@ -281,7 +281,7 @@ export function Settings({ initial = 0 }: { initial?: number }) {
               年・月のフォルダーに平文の .md を作成します。社内規定に沿った保存先を選んでください。
             </small>
             <Toggle
-              label="会議の「まとめ」から文字起こしを自動取得"
+              label="手動同期時に会議の「まとめ」から文字起こしを取得"
               checked={cfg.auto_recap}
               set={(auto_recap) => update({ auto_recap })}
               hint="会議として登録したチャットが対象です。開催日時が取得できる場合に限ります。"

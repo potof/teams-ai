@@ -27,6 +27,25 @@ pub(super) fn sample(ui: &Webview<Wry>) -> Result<()> {
     anyhow::bail!("viewer sample workspace");
 }
 
+pub(super) fn split(ui: &Webview<Wry>) -> Result<()> {
+    let ok = evaluate(
+        ui,
+        r#"(()=>{const b=document.querySelector('aside [title="Teams と分割表示"]');b?.click();return {ok:!!b}})()"#,
+    )?;
+    ensure!(ok["ok"] == true, "split button");
+    for _ in 0..50 {
+        let status = evaluate(
+            ui,
+            r#"(()=>{const r=document.querySelector('.desk-sample')?.getBoundingClientRect();return {ok:!!r && r.width>innerWidth/2 && r.y===112 && document.querySelectorAll('.desk-section').length===3}})()"#,
+        )?;
+        if status["ok"] == true {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+    anyhow::bail!("split layout")
+}
+
 pub(super) fn shortcut(ui: &Webview<Wry>) -> Result<()> {
     for _ in 0..45 {
         let visible = evaluate(
@@ -90,6 +109,16 @@ pub(super) fn conversation(child: &Webview<Wry>, root: &Path) -> Result<()> {
     ensure!(
         page.identity.verified() && page.messages.len() == 3 && page.messages[1].mine,
         "hidden WebView2 read"
+    );
+    let badges = run("observe", json!({"allowed":[]}))?;
+    let observed = run("observe", json!({"allowed":[page.identity]}))?;
+    ensure!(
+        badges["page"].is_null()
+            && badges["signals"]["rows"] == 2
+            && observed["page"]["messages"]
+                .as_array()
+                .is_some_and(|m| m.len() == 3),
+        "passive observation"
     );
     let body = "承知しました。確認します。";
     let mut request = json!({"expected":page.identity,"target":page.messages[2].id,"text":body,"guard":page.guard()});

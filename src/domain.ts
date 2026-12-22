@@ -58,6 +58,7 @@ export interface Source {
   coverage: string
   reason: string
   count: number
+  occurrences: string[]
   last_recap: string
   recap_status: string
   messages: Message[]
@@ -194,6 +195,16 @@ export interface State {
   w: Workspace
   demo: boolean
   lab: boolean
+  docked: boolean
+  monitor: null | {
+    at: number
+    rows?: number
+    unread?: number
+    mentioned?: number
+    source?: string
+    reason?: string
+    error?: string
+  }
   manual: boolean
   busy: boolean
   epoch: number

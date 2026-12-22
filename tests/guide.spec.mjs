@@ -13,9 +13,9 @@ test('The packaged offline guide opens every screenshot and preserves both sampl
   await context.setOffline(true)
   await page.setContent(readFileSync('artifacts/Teams-Assist-Guide.html', 'utf8'))
   const section = page.locator('article:visible')
-  await expect(section).toHaveId('today')
-  await expect(page.locator('nav a')).toHaveCount(13)
-  for (let i = 0; i < 12; i++) {
+  await expect(section).toHaveId('desk')
+  await expect(page.locator('nav a')).toHaveCount(16)
+  for (let i = 0; i < 15; i++) {
     const id = await section.getAttribute('id')
     const image = section.locator('.shot img')
     expect(await image.evaluate((el) => [el.naturalWidth, el.naturalHeight])).toEqual([1440, 950])
@@ -39,7 +39,7 @@ test('The packaged offline guide opens every screenshot and preserves both sampl
   await page.keyboard.press('ArrowLeft')
   await expect(section).toHaveId('check-results')
   await page.locator('nav a').first().click()
-  await expect(section).toHaveId('today')
+  await expect(section).toHaveId('desk')
   for (const [width, height] of [
     [960, 650],
     [390, 825],

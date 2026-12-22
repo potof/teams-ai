@@ -20,5 +20,8 @@
   "occurrence": "[data-meeting-id], [data-tid=\"meeting-start-time\"], [data-tid=\"recap-date\"], [data-tid=\"meeting-date\"], time[datetime]",
   "transcriptDownload": "[data-tid=\"transcript-download\"], [data-tid=\"download-transcript\"], [aria-label=\"トランスクリプトをダウンロード\"], [aria-label=\"Download transcript\"]",
   "composer": "[data-tid=\"compose-box\"], [data-tid=\"chat-compose\"], [data-tid=\"compose-area\"], [data-tid=\"message-compose\"], [data-tid=\"ckeditor-wrapper\"]",
-  "extra": "[data-tid=\"attachment-list\"], [data-tid=\"attachment-preview\"], [data-tid=\"compose-attachment\"], [data-tid=\"quotedReply\"], [data-tid=\"quoted-message\"], [data-tid=\"mention\"], [data-tid=\"file-preview\"], [data-tid=\"compose-quote\"], [data-tid=\"compose-attachments\"]"
+  "extra": "[data-tid=\"attachment-list\"], [data-tid=\"attachment-preview\"], [data-tid=\"compose-attachment\"], [data-tid=\"quotedReply\"], [data-tid=\"quoted-message\"], [data-tid=\"mention\"], [data-tid=\"file-preview\"], [data-tid=\"compose-quote\"], [data-tid=\"compose-attachments\"]",
+  "unread": "[data-is-unread=\"true\"], [data-unread=\"true\"], [data-tid=\"unread-badge\"], [data-tid=\"unread-indicator\"], [aria-label=\"未読\"], [aria-label=\"Unread\"]",
+  "mentioned": "[data-has-mention=\"true\"], [data-tid=\"mention-badge\"], [data-tid=\"at-mention-indicator\"], [data-tid=\"personal-mention\"]",
+  "meetingStart": "[data-tid=\"meeting-start-time\"], [data-tid=\"meeting-ended\"] [data-start-time], [data-tid=\"meeting-recap-card\"] time[datetime]"
 }

@@ -325,3 +325,131 @@ impl Engine {
         Ok(json!({"saved":true}))
     }
 }
+
+// List file metadata only. The viewer cannot submit arbitrary paths. Resolve
+// a fresh key against the configured directory again just before reading.
+fn candidates(dir: &str) -> Result<Vec<(String, PathBuf, String, String)>> {
+    let mut out = Vec::new();
+    if dir.is_empty() {
+        return Ok(out);
+    }
+    for entry in fs::read_dir(dir).context("文字起こしフォルダーを開けません。")? {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let filename = name(&path)?;
+        if filename.starts_with(['~', '.'])
+            || !matches!(extension(filename).as_str(), "vtt" | "docx")
+        {
+            continue;
+        }
+        let (title, date) = Input::hint(filename);
+        if !date.is_empty() && browser::meeting_time(&date).is_err() {
+            continue;
+        }
+        let info = entry.metadata()?;
+        if info.len() == 0 || info.len() > MAX_FILE as u64 {
+            continue;
+        }
+        let key = digest(&(
+            "watch-v1",
+            path.to_string_lossy(),
+            info.len(),
+            info.modified()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default(),
+        ));
+        out.push((
+            key,
+            path,
+            if title.is_empty() {
+                "会議".into()
+            } else {
+                title
+            },
+            date,
+        ));
+    }
+    out.sort_by(|a, b| b.3.cmp(&a.3));
+    Ok(out)
+}
+impl Engine {
+    pub(super) fn meeting_files(&self) -> Result<Value> {
+        if self.mode == Mode::Demo {
+            return Ok(json!([]));
+        }
+        let files = candidates(&self.w.config.watch_dir)?;
+        Ok(Value::Array(files.into_iter().filter(|(key,_,_,_)|!self.w.import_hashes.contains(key)).take(200)
+          .map(|(key,path,title,started)|json!({"id":key,"title":title,"started":started,"filename":path.file_name().and_then(|s|s.to_str())})).collect()))
+    }
+
+    // Explicit "AI で議事録を作成" must never silently substitute a local extract.
+    pub(super) fn summarize(&mut self, req: &Value) -> Result<Value> {
+        ensure!(
+            self.mode != Mode::Demo && self.w.config.use_ai && !self.manual,
+            "設定で社内 AI を有効にしてください。"
+        );
+        let id = field(req, "id")?;
+        let mut file_key = None;
+        let mut occurrence_key = None;
+        let input = match field(req, "kind")? {
+            "file" => {
+                let (key, path, title, date) = candidates(&self.w.config.watch_dir)?
+                    .into_iter()
+                    .find(|v| v.0 == id)
+                    .context("文字起こしが更新されました。一覧を更新してください。")?;
+                let data = read(&path)?;
+                file_key = Some(key);
+                let input = Input::new(&title, &date, "", &extension(name(&path)?), &data)?;
+                occurrence_key = Some(occurrence(&input.title, &date, &data));
+                input
+            }
+            "chat" => {
+                let source = &self.w.sources[self.id_index(id)?];
+                ensure!(
+                    source.meeting && source.identity.verified() && !source.identity.channel,
+                    "会議チャットを登録してください。"
+                );
+                let settings = browser::selectors(&self.config_dir())?;
+                let (date, file) =
+                    self.driver(&settings)
+                        .recap_at(source, field(req, "started")?, true)?;
+                let bytes = Zeroizing::new(file.data);
+                let input = Input::new(&source.identity.title, &date, id, &file.ext, &bytes)?;
+                occurrence_key = Some(occurrence(&input.title, &date, &bytes));
+                input
+            }
+            "note" => {
+                let n = self
+                    .w
+                    .notes
+                    .iter()
+                    .find(|n| n.id == id && n.full_transcript && !n.cues.is_empty())
+                    .context("元の文字起こしが必要です。")?;
+                Input {
+                    title: n.title.clone(),
+                    started: n.started.clone(),
+                    source: n.source.clone(),
+                    cues: n.cues.clone(),
+                    content_id: n.content_id.clone(),
+                }
+            }
+            _ => bail!("会議を選択してください。"),
+        };
+        let policy = Policy::load(&self.config_dir())?;
+        let revision = self.next_revision(&input.title, &input.started, &input.source);
+        let model = self.model()?.context("社内 AI を設定してください。")?;
+        let n = minutes::generate(input, revision, &policy, &self.w.config, Some(&model))?;
+        self.checked()?;
+        let result = self.save_note(n)?;
+        if let Some(key) = file_key {
+            self.record_import(key);
+        }
+        if let Some(key) = occurrence_key {
+            self.record_import(key);
+        }
+        Ok(result)
+    }
+}

@@ -12,6 +12,24 @@ const md = 'examples/2025-05-14_0930_Sample.md'
 const vtt = '../tests/fixtures/meeting.vtt'
 const pages = [
   [
+    'desk',
+    '対応一覧',
+    '左で仕事を選び、右で会話を見る',
+    '画像はサンプルです。通常は右に Teams Web が表示されます。監視は未読の会話を開きませんが、Teams が表示した会話は既読になる場合があります。左上の分割アイコンで従来の一覧を開きます。',
+  ],
+  [
+    'desk-detail',
+    '原文連動',
+    '発言の前後を確かめる',
+    '項目を選ぶと右上に保存済みの内容が表示されます。原文連動 ON では Teams の該当発言に移動し、既読になることがあります。OFF で保存済みの内容だけを確認できます。',
+  ],
+  [
+    'desk-meetings',
+    '会議・議事録',
+    '開催回を選んで AI で要約する',
+    '会議チャットのまとめで識別した日時や、取り込みフォルダーの文字起こしを表示します。社内 AI を設定してから対象を確認し、要約して保存します。サンプルでは AI は使用しません。',
+  ],
+  [
     'today',
     '今日',
     '朝いちばんに、返事と今日の締め切りを確認する',
@@ -228,7 +246,7 @@ dialog img{display:block;cursor:zoom-out}
   '</style></head><body>' +
   '<header><strong><img src="' +
   logo +
-  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.2.1</span></header>' +
+  '" width="33" height="33" alt="">Teams Assist</strong><span>画面ガイド　0.3.0</span></header>' +
   '<div class="wrap"><aside><nav aria-label="画面一覧">' +
   links +
   '</nav><p>画像を押すと拡大できます。左右の矢印キーでページを移動できます。<br><br>架空のデータで撮影した画面です。Teams には接続しません。</p></aside>' +

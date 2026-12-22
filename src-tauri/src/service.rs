@@ -34,12 +34,22 @@ impl Sessions {
         match req["op"].as_str() {
             Some("demo") => {
                 ensure!(self.real.mode != Mode::Check, "読み取りテスト専用です。");
+                let entering = req["enabled"] == true;
+                let docked = self.engine().docked;
                 self.real.dismiss();
-                self.demo = if req["enabled"] == true {
-                    Some(self.real.demo()?)
+                if entering {
+                    let mut sample = self.real.demo()?;
+                    if docked {
+                        self.real.execute(json!({"op":"dock","enabled":false}))?;
+                        sample.docked = true;
+                    }
+                    self.demo = Some(sample);
                 } else {
-                    None
-                };
+                    if docked {
+                        self.real.execute(json!({"op":"dock","enabled":true}))?;
+                    }
+                    self.demo = None;
+                }
                 Ok(Value::Null)
             }
             Some("toggle_pause") => {
@@ -158,6 +168,8 @@ impl Service {
             "Teams を操作中"
         } else if w.paused {
             "一時停止中"
+        } else if engine.observing() {
+            "表示範囲を監視"
         } else if w.config.automatic {
             "自動確認中"
         } else {
@@ -207,9 +219,19 @@ impl Service {
         if engine.maintenance()? {
             self.update(engine)?;
         }
+        if engine.observing() {
+            let _busy = self.active();
+            engine.observe();
+            self.update(engine)?;
+        }
         if engine.scheduled() {
             let _busy = self.active();
-            let result = engine.execute(json!({"op":"sync"}));
+            let op = if engine.mode == Mode::Desktop || engine.docked {
+                "watch_files"
+            } else {
+                "sync"
+            };
+            let result = engine.execute(json!({"op":op}));
             self.update(engine)?;
             result?;
         }

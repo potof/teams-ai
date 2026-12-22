@@ -56,8 +56,14 @@ pub struct Download {
 /// explicitly supplied by the fixture.
 pub trait Host: Send + Sync {
     fn evaluate(&self, expression: &str) -> Result<Value>;
+    fn passive(&self, expression: &str) -> Result<Value> {
+        self.evaluate(expression)
+    }
     fn restart_signin(&self) -> Result<()> {
         bail!("Windows 版でサインインしてください。")
+    }
+    fn dock(&self, enabled: bool) -> Result<()> {
+        self.show(enabled)
     }
     fn show(&self, _visible: bool) -> Result<()> {
         Ok(())
@@ -107,7 +113,7 @@ impl Page {
     pub fn fingerprint(&self) -> String {
         digest(&self.guard())
     }
-    fn validate(&self, expected: Option<&Identity>) -> Result<()> {
+    pub(crate) fn validate(&self, expected: Option<&Identity>) -> Result<()> {
         let id = &self.identity;
         ensure!(
             expected.is_none_or(|x| x == id),
@@ -205,7 +211,11 @@ impl Driver<'_> {
         // This predicate is evaluated again in the active document after the
         // native URL check, in case of navigation during the CDP round trip.
         let expr = format!("{ADAPTER}(['https://teams.microsoft.com','https://teams.cloud.microsoft'].includes(location.origin))\n({args})");
-        self.host.evaluate(&expr)
+        if op == "observe" {
+            self.host.passive(&expr)
+        } else {
+            self.host.evaluate(&expr)
+        }
     }
     fn call(&self, op: &str, expected: Option<&Identity>, args: Value) -> Result<Value> {
         let v = self.eval(op, expected, args)?;
@@ -214,6 +224,11 @@ impl Driver<'_> {
         }
         ensure!(v.is_object(), "Teams から応答がありません。");
         Ok(v)
+    }
+    // Observation is intentionally separate from activate, scan and locate.
+    // Only keys already enrolled in this workspace are eligible for a body read.
+    pub fn observe(&self, allowed: &[&Identity]) -> Result<Value> {
+        self.call("observe", None, json!({"allowed":allowed}))
     }
     pub fn diagnose(&self) -> Result<Value> {
         let data = self.call("diagnose", None, json!({}))?;
@@ -485,8 +500,23 @@ impl Driver<'_> {
         Outcome::Unknown
     }
     pub fn recap(&self, source: &Source) -> Result<(String, Download)> {
+        self.recap_at(source, "", false)
+    }
+    pub fn recap_at(
+        &self,
+        source: &Source,
+        expected: &str,
+        select: bool,
+    ) -> Result<(String, Download)> {
         let id = Some(&source.identity);
-        self.call("recap", id, json!({}))?;
+        // When the user has chosen an occurrence in Teams, preserve that choice.
+        let already = select && self.call("recapCheck", id, json!({})).is_ok();
+        if !already {
+            if select {
+                self.activate(&source.identity)?;
+            }
+            self.call("recap", id, json!({}))?;
+        }
         let download = || -> Result<(String, Download)> {
             let mut result = Err(error("recapNotReady"));
             for _ in 0..15 {
@@ -502,6 +532,8 @@ impl Driver<'_> {
                 .as_str()
                 .context("開催日時を確認できません。")?;
             let started = meeting_time(stamp)?;
+            ensure!(expected.is_empty() || started == expected,
+                "開催回が異なります。Teams の「まとめ」で該当日時を選ぶか、文字起こしファイルを取り込んでください。");
             self.host.begin_download()?;
             let args = json!({"stamp":stamp});
             self.call("recapDownload", id, args.clone())?;
@@ -521,12 +553,14 @@ impl Driver<'_> {
         };
         let result = download();
         self.host.cancel_download();
-        let _ = self.call("recapBack", id, json!({}));
+        if !already {
+            let _ = self.call("recapBack", id, json!({}));
+        }
         result
     }
 }
 
-fn meeting_time(s: &str) -> Result<String> {
+pub(crate) fn meeting_time(s: &str) -> Result<String> {
     if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
         ensure!(dt.timestamp() < now(), "未開催の会議です。");
         return Ok(local(dt.timestamp()).format("%Y-%m-%dT%H:%M").to_string());

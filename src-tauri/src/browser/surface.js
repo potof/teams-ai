@@ -136,9 +136,47 @@ function teamsSurface(allowed) {
       title === expected.title &&
       key === expected.key &&
       expected.channel === identity.channel
+    // The passive path never activates a chat, scrolls, focuses or calls a
+    // Teams API. Return badge counts only, never previews from other rows.
+    let signals
+    if (op === 'observe') {
+      if (!account || (!side.length && !pane && !first(s.recap))) return { error: 'notReady' }
+      let unread = 0,
+        mentioned = 0
+      for (const row of side) {
+        const flag = attr(row, 'aria-label')
+        const badge = (sel) => row.matches(sel) || !!first(sel, row)
+        if (badge(s.unread) || /(?:^|[,、 ])(?:未読|unread)(?:$|[,、 ])/i.test(flag)) unread++
+        if (badge(s.mentioned) || /自分宛てのメンション|あなたをメンション|mentioned you/i.test(flag))
+          mentioned++
+      }
+      signals = { unread, mentioned, rows: side.length }
+      const saved = input.allowed.find(
+        (a) =>
+          a.account === account &&
+          a.tenant === tenant &&
+          a.key &&
+          a.key === key &&
+          a.title === title &&
+          a.channel === identity.channel,
+      )
+      if (!saved || conflict) return { signals }
+      const recap = one(find(s.recap))
+      const meetings = recap ? find(s.occurrence, recap) : find(s.meetingStart, pane)
+      const stamps = meetings
+        .slice(-50)
+        .map((el) => attr(el, 'datetime') || attr(el, 'data-start-time') || textOf(el))
+        .filter((t) => t && t.length <= 64)
+      signals.meetingKey = key
+      signals.stamps = stamps
+      if (!pane) return { signals }
+    }
+    const draft = () =>
+      find(s.editor).some((el) => textOf(el)) || find(s.composer).some((box) => first(s.extra, box))
     if (op === 'activate') {
       if (!matchAccount || !expected.key) return { error: 'account' }
       if (match) return { ok: true }
+      if (draft()) return { error: 'draft' }
       const row = one(side.filter((el) => keyOf(el) === expected.key))
       const name = textOf(first(s.sideTitle, row))
       if (!row || (name && name !== expected.title)) return { error: 'notFound' }
@@ -182,6 +220,7 @@ function teamsSurface(allowed) {
     if (!title || !pane) return { error: 'notReady' }
     if (expected && !match) return { error: 'wrongChat' }
     if (op === 'recap') {
+      if (draft()) return { error: 'draft' }
       const b = one(find('[role="tab"]').filter((el) => /^(まとめ|要約|Recap)$/i.test(label(el))))
       return safeClick(b) ? { ok: true } : { error: 'noRecap' }
     }
@@ -268,6 +307,7 @@ function teamsSurface(allowed) {
       counts.end = Number(end)
       return { counts }
     }
+    if (op === 'observe') return { signals, page }
     if (op === 'read') return { page }
     if (!match) return { error: 'wrongChat' }
     if (op === 'bottom' || op === 'older') {

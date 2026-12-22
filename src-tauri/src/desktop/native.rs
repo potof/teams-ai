@@ -9,7 +9,10 @@ use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     time::Duration,
 };
 use tauri::{
@@ -41,7 +44,10 @@ fn allowed_download(url: &Url) -> bool {
 /// This function is called from the serial background worker. WebView2 itself
 /// stays on the Windows UI thread and reports completion via a bounded wait.
 pub(super) fn evaluate(view: &Webview<Wry>, expression: &str) -> Result<Value> {
-    let params=json!({"expression":expression,"returnByValue":true,"awaitPromise":false,"userGesture":true,
+    evaluate_with_gesture(view, expression, true)
+}
+fn evaluate_with_gesture(view: &Webview<Wry>, expression: &str, gesture: bool) -> Result<Value> {
+    let params=json!({"expression":expression,"returnByValue":true,"awaitPromise":false,"userGesture":gesture,
         "silent":true,"timeout":6500}).to_string();
     let (tx, rx) = mpsc::channel::<Option<String>>();
     view.with_webview(move |platform| {
@@ -85,9 +91,19 @@ pub(super) fn bounds(app: &AppHandle) -> Result<Rect> {
     let size = window
         .inner_size()?
         .to_logical::<f64>(window.scale_factor()?);
+    // Same logical pixels as Desk.css. The native child is a sibling of
+    // the local UI, not an iframe, and must leave its toolbar unobscured.
+    let dock = app
+        .try_state::<Arc<Native>>()
+        .is_some_and(|h| h.docked.load(Ordering::Acquire));
+    let (x, y) = if dock {
+        ((size.width * 0.36).clamp(386., 600.).round(), 112.)
+    } else {
+        (0., 68.)
+    };
     Ok(Rect {
-        position: LogicalPosition::new(0., 68.).into(),
-        size: LogicalSize::new(size.width.max(400.), (size.height - 68.).max(300.)).into(),
+        position: LogicalPosition::new(x, y).into(),
+        size: LogicalSize::new((size.width - x).max(1.), (size.height - y).max(1.)).into(),
     })
 }
 
@@ -131,6 +147,7 @@ pub struct Native {
     pub app: AppHandle,
     root: PathBuf,
     check: bool,
+    docked: Arc<AtomicBool>,
     capture: Arc<Mutex<Option<Capture>>>,
     signin: Arc<Mutex<SignIn>>,
 }
@@ -140,9 +157,22 @@ impl Native {
             app,
             root,
             check,
+            docked: Arc::default(),
             capture: Arc::new(Mutex::new(None)),
             signin: Arc::default(),
         }
+    }
+    pub(super) fn cover(&self, covered: bool) -> Result<()> {
+        if self.docked.load(Ordering::Acquire) {
+            let view = self.child()?;
+            if covered {
+                view.hide()?;
+            } else {
+                view.set_bounds(bounds(&self.app)?)?;
+                view.show()?;
+            }
+        }
+        Ok(())
     }
     pub(super) fn popup_closed(&self) {
         if let Ok(mut s) = self.signin.lock() {
@@ -227,6 +257,16 @@ impl Native {
         }
     }
 
+    fn evaluate_teams(&self, expr: &str, gesture: bool) -> Result<Value> {
+        let view = self.child()?;
+        if self.app.get_window("sign-in").is_some()
+            || !self.signin.lock().is_ok_and(|s| s.current_host().is_none())
+            || !teams_page(&view.url()?)
+        {
+            bail!("Teams を開き、サインインと多要素認証を完了してください。")
+        }
+        evaluate_with_gesture(&view, expr, gesture)
+    }
     fn child(&self) -> Result<Webview<Wry>> {
         self.app
             .get_webview("teams")
@@ -308,6 +348,17 @@ impl Host for Native {
         self.child()?.navigate(HOME.parse()?)?;
         Ok(())
     }
+    fn dock(&self, enabled: bool) -> Result<()> {
+        self.docked.store(enabled, Ordering::Release);
+        if let Err(e) = self.show(enabled) {
+            self.docked.store(!enabled, Ordering::Release);
+            if enabled {
+                let _ = self.show(false);
+            }
+            return Err(e);
+        }
+        Ok(())
+    }
     fn show(&self, visible: bool) -> Result<()> {
         self.signin
             .lock()
@@ -325,7 +376,9 @@ impl Host for Native {
             }
             view.set_bounds(bounds(&self.app)?)?;
             view.show()?;
-            view.set_focus()?;
+            if !self.docked.load(Ordering::Acquire) {
+                view.set_focus()?;
+            }
         } else if let Some(view) = self.app.get_webview("teams") {
             if let Some(popup) = self.app.get_webview_window("sign-in") {
                 popup.destroy()?;
@@ -338,14 +391,10 @@ impl Host for Native {
         Ok(())
     }
     fn evaluate(&self, expr: &str) -> Result<Value> {
-        let view = self.child()?;
-        if self.app.get_window("sign-in").is_some()
-            || !self.signin.lock().is_ok_and(|s| s.current_host().is_none())
-            || !teams_page(&view.url()?)
-        {
-            bail!("Teams を開き、サインインと多要素認証を完了してください。")
-        }
-        evaluate(&view, expr)
+        self.evaluate_teams(expr, true)
+    }
+    fn passive(&self, expr: &str) -> Result<Value> {
+        self.evaluate_teams(expr, false)
     }
     fn begin_download(&self) -> Result<()> {
         let parent = self.root.join("Incoming");

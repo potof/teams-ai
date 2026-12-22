@@ -61,7 +61,7 @@ export async function startFixture({ check = false } = {}) {
           const result = await session.send('Runtime.evaluate', {
             expression: packet.expression,
             returnByValue: true,
-            userGesture: true,
+            userGesture: args.op !== 'observe',
             awaitPromise: false,
             silent: true,
             timeout: 6500,

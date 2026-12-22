@@ -43,6 +43,8 @@ pub struct Engine {
     stop: Arc<AtomicBool>,
     pub(crate) mode: Mode,
     pub(crate) manual: bool,
+    pub(crate) docked: bool,
+    pub(crate) monitor: Value,
     approval: Option<posting::Approval>,
     import: Option<import::File>,
     chosen: Vec<PathBuf>,
@@ -94,6 +96,8 @@ impl Engine {
             stop,
             mode,
             manual: false,
+            docked: false,
+            monitor: Value::Null,
             approval: None,
             import: None,
             chosen: vec![],
@@ -121,7 +125,7 @@ impl Engine {
         for s in w["sources"].as_array_mut().unwrap() {
             s.as_object_mut().unwrap().remove("observed");
         }
-        json!({"w":w,"demo":self.mode==Mode::Demo,"check":self.mode==Mode::Check,"manual":self.manual,"has_key":!self.token.is_empty(),"review_count":self.w.review_count(),
+        json!({"w":w,"demo":self.mode==Mode::Demo,"check":self.mode==Mode::Check,"manual":self.manual,"docked":self.docked,"monitor":self.monitor,"has_key":!self.token.is_empty(),"review_count":self.w.review_count(),
             "candidates":self.candidates(),
             "config_dir":self.root.join("config").to_string_lossy(),"demo_time":sample::DATE})
     }
@@ -205,6 +209,12 @@ impl Engine {
         }
         Ok(false)
     }
+    pub(crate) fn observing(&self) -> bool {
+        (self.mode == Mode::Desktop || (self.mode == Mode::Lab && self.docked))
+            && !self.manual
+            && !self.w.paused
+            && self.approval.is_none()
+    }
     pub fn scheduled(&self) -> bool {
         matches!(self.mode, Mode::Desktop | Mode::Lab)
             && !self.manual
@@ -212,7 +222,10 @@ impl Engine {
             && !self.w.paused
             && self.w.config.automatic
             && self.w.last_sync + self.w.config.interval_minutes * 60 <= now()
-            && (self.w.sources.iter().any(|s| s.enabled) || !self.w.config.watch_dir.is_empty())
+            && ((self.mode == Mode::Lab
+                && !self.docked
+                && self.w.sources.iter().any(|s| s.enabled))
+                || !self.w.config.watch_dir.is_empty())
     }
     /// Roll back uncommitted in-memory edits on failure. An interrupted
     /// delivery is reloaded as 'unknown' from its durable write-ahead record.
@@ -233,7 +246,9 @@ impl Engine {
         let res = self.dispatch(&op, req).and_then(|value| {
             if !matches!(
                 op.as_str(),
-                "inspect"
+                "meeting_files"
+                    | "dock"
+                    | "inspect"
                     | "teams"
                     | "diagnose"
                     | "task_prefill"
@@ -255,9 +270,16 @@ impl Engine {
             self.token = key;
             if matches!(
                 op.as_str(),
-                "sync" | "register" | "confirm" | "import" | "prepare" | "analyze" | "generate"
+                "watch_files"
+                    | "sync"
+                    | "register"
+                    | "confirm"
+                    | "import"
+                    | "prepare"
+                    | "analyze"
+                    | "generate"
             ) {
-                if op == "sync" {
+                if op == "sync" || op == "watch_files" {
                     self.w.last_sync = now();
                     self.w.last_error = e.to_string();
                 }
@@ -316,19 +338,40 @@ impl Engine {
                 self.host.open_dir(&dir)?;
                 Ok(Value::Null)
             }
+            "dock" => {
+                ensure!(!self.manual, "先に一覧へ戻ってください。");
+                let enabled = flag(&req, "enabled");
+                if live && self.docked != enabled {
+                    self.host.dock(enabled)?;
+                }
+                self.docked = enabled;
+                self.monitor = Value::Null;
+                Ok(Value::Null)
+            }
+            "watch_files" => {
+                ensure!(
+                    live && !self.manual && self.w.config.automatic && !self.w.paused,
+                    "取り込みフォルダーの定期確認はオフです。"
+                );
+                self.w.last_sync = now();
+                self.watch()?;
+                Ok(Value::Null)
+            }
             "teams" => {
                 ensure!(live, "サンプルでは Teams は開きません。");
                 let show = flag(&req, "visible");
                 if flag(&req, "restart") {
                     ensure!(
-                        self.manual && show && id.is_empty(),
+                        (self.manual || self.docked) && show && id.is_empty(),
                         "Teams の画面を開いてください。"
                     );
                     self.host.restart_signin()?;
                     return Ok(Value::Null);
                 }
-                self.host.show(show)?;
-                self.manual = show;
+                if !self.docked {
+                    self.host.show(show)?;
+                    self.manual = show;
+                }
                 if show && !id.is_empty() {
                     let source = &self.w.sources[self.id_index(&id)?];
                     let selectors = browser::selectors(&self.config_dir())?;
@@ -342,23 +385,35 @@ impl Engine {
                 Ok(Value::Null)
             }
             "diagnose" => {
-                ensure!(self.manual && live, "Teams の画面を開いてください。");
+                ensure!(
+                    (self.manual || self.docked) && live,
+                    "Teams の画面を開いてください。"
+                );
                 let settings = browser::selectors(&self.config_dir())?;
                 let counts = self.driver(&settings).diagnose()?;
-                self.host.show(false)?;
+                if !self.docked {
+                    self.host.show(false)?;
+                }
                 Ok(counts)
             }
             "inspect" => {
-                ensure!(self.manual && live, "Teams の画面を開いてください。");
+                ensure!(
+                    (self.manual || self.docked) && live,
+                    "Teams の画面を開いてください。"
+                );
                 let settings = browser::selectors(&self.config_dir())?;
                 let page = self.driver(&settings).read(None)?;
-                self.host.show(false)?;
+                if !self.docked {
+                    self.host.show(false)?;
+                }
                 let existing = self.w.sources.iter().find(|s| s.identity == page.identity);
                 Ok(
                     json!({"identity":page.identity,"verified":page.identity.verified(),"count":page.messages.len(),
                     "partial":page.partial,"id":existing.map(|s|&s.id)}),
                 )
             }
+            "meeting_files" => self.meeting_files(),
+            "summarize" => self.summarize(&req),
             "register" => self.register(&req),
             "source" => self.change_source(&req),
             "sync" => self.sync(&id, flag(&req, "recap")),

@@ -659,3 +659,67 @@ fn tray_counts_only_actionable_deadlines_and_demo_is_private() -> Result<()> {
     assert_eq!(s.activity().unwrap().due, 1);
     Ok(())
 }
+
+#[test]
+fn desktop_never_polls_by_activating_chats_even_with_old_auto_settings() -> Result<()> {
+    let h = Arc::new(Ui::default());
+    let dir = tempfile::tempdir()?;
+    let s = Service::new(
+        Store::ephemeral()?,
+        dir.path().into(),
+        h.clone(),
+        Mode::Desktop,
+    )?;
+    register(&s, &h)?;
+    s.call(json!({"op":"dock","enabled":true}))?;
+    h.calls.lock().unwrap().clear();
+    s.tick()?;
+    // Even if Teams cannot supply a badge snapshot, there is no fallback
+    // to opening an unread chat or emulating a user gesture.
+    assert_eq!(h.calls.lock().unwrap().as_slice(), ["observe"]);
+    assert!(state(&s)["monitor"]["error"].is_string());
+    s.call(json!({"op":"demo","enabled":true}))?;
+    assert_eq!(state(&s)["docked"], true);
+    s.tick()?;
+    assert_eq!(h.count("observe"), 1);
+    s.call(json!({"op":"demo","enabled":false}))?;
+    assert_eq!(state(&s)["docked"], true);
+    s.call(json!({"op":"dock","enabled":false}))?;
+    s.tick()?;
+    assert_eq!(h.calls.lock().unwrap().as_slice(), ["observe", "observe"]);
+    Ok(())
+}
+
+#[test]
+fn meeting_list_reads_metadata_without_summarizing_or_opening_teams() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().join("input");
+    fs::create_dir_all(&dir)?;
+    for f in [
+        "2025-05-14_0930_開発定例.vtt",
+        "2025-05-21_0930_開発定例.docx",
+        "2099-05-14_0930_未来.vtt",
+        "ignore.txt",
+        "~temp.docx",
+    ] {
+        fs::write(dir.join(f), "not a transcript")?;
+    }
+    let mut w = Workspace::default();
+    w.config.watch_dir = dir.to_string_lossy().into_owned();
+    let mut store = Store::ephemeral()?;
+    store.save(&w, None)?;
+    let ui = Arc::new(Ui::default());
+    let s = Service::new(store, tmp.path().into(), ui.clone(), Mode::Desktop)?;
+    let files = s.call(json!({"op":"meeting_files"}))?;
+    assert_eq!(files.as_array().unwrap().len(), 2);
+    assert_eq!(files[0]["started"], "2025-05-21T09:30");
+    assert_eq!(files[1]["title"], "開発定例");
+    assert_ne!(files[0]["id"], files[1]["id"]);
+    assert!(!files.to_string().contains("not a transcript"));
+    assert!(s
+        .call(json!({"op":"summarize","kind":"file","id":files[0]["id"]}))
+        .is_err());
+    assert_eq!(state(&s)["w"]["notes"], json!([]));
+    assert!(ui.calls.lock().unwrap().is_empty());
+    Ok(())
+}

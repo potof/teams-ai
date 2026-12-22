@@ -19,6 +19,7 @@ import {
   jst,
   views,
 } from './domain'
+import { Desk } from './Desk'
 import { ReadTest } from './ReadTest'
 import { Shell, TeamsPanel } from './Shell'
 import { Dialogs } from './Dialogs'
@@ -26,6 +27,7 @@ import { Button } from './ui'
 import './style.css'
 import './app.css'
 import './today.css'
+import './Desk.css'
 
 function textOf(error: unknown) {
   return error instanceof Error ? error.message : String(error)
@@ -263,9 +265,13 @@ function App() {
           if (data) void importFile(data)
         }}
       />
-      <div hidden={state.manual}>
-        {state.check ? <ReadTest /> : <Shell key={String(state.demo)} route={route} />}
-      </div>
+      {state.docked ? (
+        <Desk key={String(state.demo)} route={route} />
+      ) : (
+        <div hidden={state.manual}>
+          {state.check ? <ReadTest /> : <Shell key={String(state.demo)} route={route} />}
+        </div>
+      )}
       {state.manual && <TeamsPanel />}
       {modal && <Dialogs key={modal.kind} error={error} busy={loading} toast={toast} />}
       {!modal && loading && <div className="loadingline" />}

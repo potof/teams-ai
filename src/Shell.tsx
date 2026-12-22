@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Columns2,
   ArrowLeft,
   ArrowRight,
   ArrowDownWideNarrow,
@@ -74,7 +75,8 @@ function TopBar() {
   const { state, open, run, working, today } = useApp()
   const { w, demo, lab } = state
   const { config } = w
-  const active = config.automatic && !w.paused
+  const monitored = (!demo && !lab) || config.automatic
+  const active = monitored && !w.paused
   const issue = w.deliveries.some((d) => d.state === 'unknown') || w.last_error || w.sources.some(sourceIssue)
   const desc = demo ? 'サンプル' : lab ? '試験環境' : ''
   return (
@@ -100,18 +102,18 @@ function TopBar() {
         <button
           className={'barstatus c ' + (active ? '' : 'paused')}
           onClick={() =>
-            config.automatic
+            monitored
               ? run(
                   { op: 'pause', paused: !w.paused },
                   w.paused ? '自動確認を再開しました' : '自動確認を一時停止しました',
                 )
               : open({ kind: 'settings', tab: 1 })
           }
-          title={active ? '自動確認を一時停止' : config.automatic ? '自動確認を再開' : '定期確認を設定'}
+          title={active ? '自動確認を一時停止' : monitored ? '自動確認を再開' : '定期確認を設定'}
         >
           <span className="pilot" />
           <span className="statusText">
-            {working ? '処理中' : active ? '自動確認中' : config.automatic ? '一時停止中' : '手動確認'}
+            {working ? '処理中' : active ? '自動確認中' : monitored ? '一時停止中' : '手動確認'}
           </span>
           {working ? (
             <LoaderCircle className="spin" size={15} />
@@ -148,7 +150,7 @@ function TopBar() {
   )
 }
 function Side({ view, group, setGroup }: { view: View; group: string; setGroup: (g: string) => void }) {
-  const { state, groups, open, go, sync, teams, working } = useApp()
+  const { state, groups, open, go, sync, teams, working, run } = useApp()
   const { w, demo } = state
   const issue = w.last_error || w.sources.some(sourceIssue)
   const counts = {
@@ -180,6 +182,17 @@ function Side({ view, group, setGroup }: { view: View; group: string; setGroup: 
         )
       })}
       <div className="hr" />
+      <button
+        className="navitem"
+        title="Teams と分割表示"
+        disabled={working}
+        onClick={async () => {
+          if ((await run({ op: 'dock', enabled: true })) !== undefined) go('today')
+        }}
+      >
+        <Columns2 size={19} />
+        <span>Teams と分割表示</span>
+      </button>
       <button className="navitem" onClick={() => open({ kind: 'sources' })} title="確認する会話">
         <MessagesSquare size={19} />
         <span>確認する会話</span>
@@ -285,7 +298,7 @@ function Welcome() {
               </div>
               <div className="fill">
                 <b>{state.lab ? '模擬 Teams を開く' : 'Teams を開いて会話を登録'}</b>
-                <small>選んだ会話を定期確認の対象にできます</small>
+                <small>登録した会話は表示中に自動確認します</small>
               </div>
               <ChevronRight size={17} />
             </button>

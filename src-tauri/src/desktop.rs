@@ -35,6 +35,15 @@ async fn assist(webview: Webview<Wry>, request: Value) -> Result<Value, String> 
     if webview.label() != "main" || !webview.url().is_ok_and(|url| local_ui(&url)) {
         return Err("操作元を確認できません。".into());
     }
+    if request["op"] == "dock_cover" {
+        let host = webview.state::<Arc<Native>>().inner().clone();
+        let covered = request["covered"] == true;
+        return tauri::async_runtime::spawn_blocking(move || host.cover(covered))
+            .await
+            .map_err(|_| "画面を変更できません。".to_string())?
+            .map(|_| Value::Null)
+            .map_err(|e| e.to_string());
+    }
     if request["op"] == "signin_status" {
         return Ok(webview.state::<Arc<Native>>().signin_status());
     }
@@ -157,6 +166,7 @@ fn self_test_webview(app: &AppHandle, root: &Path) -> Result<()> {
     }
     ensure!(ready, "viewer initialization");
     check::sample(&ui)?;
+    check::split(&ui)?;
     open_view(app, "review")?;
     check::shortcut(&ui)?;
     let window = app.get_window("main").context("window")?;
@@ -185,7 +195,7 @@ fn diagnostic_report(handle: &AppHandle, root: &Path) {
     let report = match &result {
         Ok(()) => json!({
             "result":"ok", "dpapi":true, "sqlite":true, "markdown":true,
-            "viewer_ipc":true, "child_webview2":true, "hidden_cdp":true,
+            "split_layout":true,"passive_observation":true,"viewer_ipc":true, "child_webview2":true, "hidden_cdp":true,
             "sample_viewer":true,"today_view":true,"tray_shortcut":true,"fixture_read_test":true, "fixture_draft":true,
             "fixture_block_on_change":true, "fixture_reply":true
         }),
@@ -197,6 +207,9 @@ fn diagnostic_report(handle: &AppHandle, root: &Path) {
 }
 
 fn background(handle: AppHandle, service: Service) {
+    // A WebView must be created off the Windows UI thread. The offline
+    // diagnostic, demo and check modes never start the live dock here.
+    let _ = service.call(json!({"op":"dock","enabled":true,"demo":false}));
     let mut previous = None;
     loop {
         if let Some(next) = service.activity() {

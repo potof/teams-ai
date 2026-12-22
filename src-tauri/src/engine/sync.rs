@@ -5,7 +5,7 @@ use std::collections::HashSet;
 impl Engine {
     pub(super) fn register(&mut self, req: &Value) -> Result<Value> {
         ensure!(
-            self.manual && self.mode != Mode::Demo,
+            (self.manual || self.docked) && self.mode != Mode::Demo,
             "Teams で登録したい会話を開いてください。"
         );
         ensure!(
@@ -96,7 +96,9 @@ impl Engine {
         };
         // Inspect has already hidden the child. Keep the manual lock until
         // ingestion succeeds so the user can correct a failure or go back.
-        self.host.show(false)?;
+        if !self.docked {
+            self.host.show(false)?;
+        }
         let n = self.ingest(idx, scan)?;
         self.manual = false;
         self.w.log("会話を登録", &format!("新規・更新 {n} 件"), &id);
@@ -377,5 +379,120 @@ impl Engine {
         );
         self.w.prune(now());
         Ok(json!({"count":count,"failed":failed,"notes":notes}))
+    }
+}
+
+// No navigation, activation, receipt manipulation or automatic scrolling.
+// Badge counts are volatile and never become fabricated messages or tasks.
+impl Engine {
+    pub(crate) fn observe(&mut self) {
+        self.monitor = match self.observe_once() {
+            Ok(info) => info,
+            Err(e) => json!({"at":now(),"error":clean(&e.to_string(),160)}),
+        }
+    }
+
+    fn observe_once(&mut self) -> Result<Value> {
+        let settings = browser::selectors(&self.config_dir())?;
+        let allowed = self
+            .w
+            .sources
+            .iter()
+            .filter(|s| s.enabled && s.identity.verified())
+            .map(|s| &s.identity)
+            .collect::<Vec<_>>();
+        let mut data = self.driver(&settings).observe(&allowed)?;
+        let mut info = json!({"at":now()});
+        for name in ["rows", "unread", "mentioned"] {
+            info[name] = json!(data["signals"][name]
+                .as_u64()
+                .filter(|n| *n <= 100000)
+                .context("一覧の表示件数を確認できません。")?);
+        }
+        if let (Some(key), Some(stamps)) = (
+            data["signals"]["meetingKey"].as_str(),
+            data["signals"]["stamps"].as_array(),
+        ) {
+            if let Some(src) =
+                self.w.sources.iter_mut().find(|s| {
+                    s.meeting && s.enabled && s.identity.verified() && s.identity.key == key
+                })
+            {
+                let before = src.occurrences.clone();
+                src.occurrences.extend(
+                    stamps
+                        .iter()
+                        .take(50)
+                        .filter_map(|stamp| browser::meeting_time(stamp.as_str()?).ok()),
+                );
+                src.occurrences.sort_unstable_by(|a, b| b.cmp(a));
+                src.occurrences.dedup();
+                src.occurrences.truncate(100);
+                if before != src.occurrences {
+                    self.save()?;
+                }
+            }
+        }
+        if data["page"].is_null() {
+            return Ok(info);
+        }
+        let page: browser::Page = serde_json::from_value(data["page"].take())
+            .context("表示中の会話を確認できません。")?;
+        let i = self
+            .w
+            .sources
+            .iter()
+            .position(|s| s.enabled && s.identity.verified() && s.identity == page.identity)
+            .context("登録したアカウント・会話と一致しません。")?;
+        let s = &self.w.sources[i];
+        page.validate(Some(&s.identity))?;
+        info["source"] = json!(s.id);
+        if !page.end {
+            info["reason"] = json!("最新位置までスクロールすると取り込みを再開します。");
+            return Ok(info);
+        }
+        let latest = page.fingerprint();
+        if s.latest == latest {
+            return Ok(info);
+        }
+        let missing = !s.anchor.is_empty() && !page.messages.iter().any(|m| m.id == s.anchor);
+        let partial = page.partial
+            || page
+                .messages
+                .iter()
+                .any(|m| !m.stable || m.author.is_empty());
+        let (coverage, reason) = if missing || (s.anchor.is_empty() && !s.messages.is_empty()) {
+            (
+                "gap",
+                "前回の位置を確認できません。必要な場合だけ手動で同期してください。",
+            )
+        } else if partial {
+            ("partial", "画面から一部の発言のみ取得しました。")
+        } else {
+            ("ok", "表示範囲を確認しました。")
+        };
+        let anchor = if coverage == "ok" {
+            page.messages.last().unwrap().id.clone()
+        } else {
+            s.anchor.clone()
+        };
+        let scan = Scan {
+            messages: page.messages,
+            latest,
+            anchor,
+            coverage: coverage.into(),
+            reason: reason.into(),
+        };
+        let result = self.ingest(i, scan).and_then(|n| {
+            self.save()?;
+            Ok(n)
+        });
+        if result.is_err() {
+            let (w, token) = self.store.load()?;
+            self.w = w;
+            self.token = token;
+        }
+        info["changed"] = json!(result?);
+        Ok(info)
     }
 }

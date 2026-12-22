@@ -306,3 +306,90 @@ test('The normal driver refuses an identical document after navigating off Teams
   await expect(call({ op: 'inspect' })).rejects.toThrow(/サインイン/)
   expect(fixture.events).not.toContain('compose')
 })
+
+test('Dock observes badges and enrolled messages without switching chats, scrolling, focusing or sending', async () => {
+  const { source } = await initialize()
+  await call({ op: 'dock', enabled: true })
+  await page.evaluate(() => {
+    const other = document.querySelectorAll('nav button')[1]
+    other.dataset.isUnread = 'true'
+    other.dataset.hasMention = 'true'
+    window.addMessage('高橋 葵', '鈴木さん、明日までに資料の確認をお願いします。')
+    window.interactions = []
+    for (const name of ['click', 'focusin', 'scroll'])
+      document.addEventListener(name, () => window.interactions.push(name), true)
+  })
+  fixture.events.length = 0
+  await call({ op: 'tick' })
+  await call({ op: 'tick' })
+  const state = await call({ op: 'state' })
+  expect(state.monitor).toMatchObject({ source, rows: 2, unread: 1, mentioned: 1 })
+  expect(state.w.sources[0].messages).toHaveLength(4)
+  expect(state.w.items.filter((i) => i.author === '高橋 葵')).toHaveLength(1)
+  expect(fixture.events).toEqual(['observe', 'observe'])
+  expect(await page.evaluate(() => window.interactions)).toEqual([])
+  await page.locator('nav button').nth(1).click()
+  await call({ op: 'tick' })
+  expect((await call({ op: 'state' })).w.sources[0].messages).toHaveLength(4)
+  expect((await call({ op: 'state' })).monitor.source).toBeUndefined()
+  await expect(page.locator('h2')).toHaveText('企画チーム')
+  await call({ op: 'pause', paused: true })
+  await call({ op: 'tick' })
+  expect(fixture.events).toEqual(['observe', 'observe', 'observe'])
+  await editor().fill('書きかけのメッセージ')
+  const warning = await call({ op: 'teams', visible: true, id: source, message: 'message-3' })
+  expect(warning.warning).toContain('入力中')
+  await expect(page.locator('h2')).toHaveText('企画チーム')
+  await editor().fill('')
+  await call({ op: 'teams', visible: true, id: source, message: 'message-3' })
+  await expect(page.locator('h2')).toHaveText('開発定例')
+  expect(fixture.events.at(-1)).toBe('locate')
+  expect((await call({ op: 'state' })).manual).toBe(false)
+  expect(await sent()).toEqual([])
+})
+
+test('Meeting list sees only selected recap dates. AI summary is explicit and fails closed for another occurrence', async () => {
+  const server = createServer(async (req, res) => {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const input = JSON.parse(JSON.parse(Buffer.concat(chunks)).messages[1].content)
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    const content = JSON.stringify(
+      input.transcript
+        ? { summary: '移行計画を共有します。', actions: [{ index: 2, text: '計画を共有', owner: '鈴木 遥' }] }
+        : { items: [] },
+    )
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { source } = await initialize({
+      use_ai: true,
+      model: 'test',
+      auth: 'none',
+      endpoint: 'http://127.0.0.1:' + server.address().port + '/v1',
+    })
+    await call({ op: 'dock', enabled: true })
+    await page.locator('#recap').click()
+    fixture.events.length = 0
+    await call({ op: 'tick' })
+    const state = await call({ op: 'state' })
+    expect(state.w.sources[0].occurrences).toEqual(['2025-05-14T09:30'])
+    expect(fixture.events).toEqual(['observe'])
+    const req = { op: 'summarize', kind: 'chat', id: source }
+    await expect(call({ ...req, started: '2025-05-13T09:30' })).rejects.toThrow('開催回が異なります')
+    expect(fixture.events).not.toContain('recapDownload')
+    const note = await call({ ...req, started: state.w.sources[0].occurrences[0] })
+    expect(note.via).toBe('ai')
+    const n = (await call({ op: 'state' })).w.notes[0]
+    expect(n.source).toBe(source)
+    expect(n.markdown).toContain('移行計画を共有します。')
+    expect(n.path).toContain('2025-05-14_0930_開発定例.md')
+    await expect(call({ op: 'summarize', kind: 'file', id: '../not-an-id' })).rejects.toThrow()
+    expect(await sent()).toEqual([])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

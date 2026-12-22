@@ -283,6 +283,40 @@ test('Search combines Japanese terms across fields and navigates without sending
   await leave(p)
 })
 
+test('In split view all three lists fit, details follow chat and meeting evidence, and the old viewer stays available', async ({
+  page: p,
+}) => {
+  await button(p, 'サンプルを試す').click()
+  await nav(p, 'Teams と分割表示').click()
+  await expect(p.locator('.desk')).toBeVisible()
+  for (const [width, height] of [
+    [960, 650],
+    [1366, 768],
+    [1600, 900],
+  ]) {
+    await p.setViewportSize({ width, height })
+    for (const name of ['要返信', 'TODO', '相手待ち'])
+      await expect(p.getByRole('heading', { name, exact: true })).toBeInViewport()
+    const box = await p.locator('.desk-sample').boundingBox()
+    expect(box!.x).toBeCloseTo(Math.max(386, width * 0.36), 0)
+    expect(box!.y).toEqual(112)
+    expect(box!.width).toBeGreaterThan(width / 2)
+    expect(await p.locator('.desk-right').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  }
+  await p.locator('.inbox .desk-select').first().click()
+  await expect(p.locator('.desk-proof')).toContainText('明日の共有を17時から15時')
+  await expect(p.locator('.desk-sample .last')).toContainText('明日の共有を17時から15時')
+  await button(p, '一覧に戻る').click()
+  await p.locator('.tasks .desk-select').first().click()
+  await expect(p.locator('.desk-proof')).toContainText('文字起こし 00:08:50')
+  await button(p, '会議・議事録').click()
+  await expect(p.locator('.meeting-entry')).toHaveCount(4)
+  await button(p, '議事録を開く').first().click()
+  await expect(p.locator('.details')).toContainText('開発定例')
+  await button(p, '従来の一覧を広げる').click()
+  await leave(p)
+})
+
 test('First setup through real CDP on the offline page, create a TODO and take meeting notes', async ({
   page: p,
 }) => {
